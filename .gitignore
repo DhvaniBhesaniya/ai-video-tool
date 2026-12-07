@@ -211,6 +211,7 @@ tempCodeRunnerFile.py
 # Video Studio dependencies and generated projects
 node_modules/
 .studio/
+/.agents/skills/frontend-testing-debugging/
 
 # Ruff stuff:
 .ruff_cache/

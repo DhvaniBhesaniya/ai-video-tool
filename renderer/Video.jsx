@@ -1,91 +1,80 @@
 import React from 'react';
-import {AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
+import {KineticType} from './KineticType.jsx';
+import {MotionGraphics} from './MotionGraphics.jsx';
+import {SceneArt, sceneAction} from './SceneArt.jsx';
 
-const styles = {
-  question_hook: {label: 'Question', color: '#fdc487'},
-  character_problem: {label: 'Character', color: '#ffb28f'},
-  concept_diagram: {label: 'Concept', color: '#86e0d2'},
-  cause_effect: {label: 'Cause and effect', color: '#91d9ef'},
-  steps: {label: 'Steps', color: '#acd99d'},
-  comparison: {label: 'Comparison', color: '#e0b8ff'},
+const templateNames = {
+  question_hook: 'Question', character_problem: 'Character', concept_diagram: 'Concept',
+  cause_effect: 'Cause and effect', steps: 'Steps', comparison: 'Comparison',
 };
 
-export const templateLabel = (template) => styles[template].label;
+const actionNames = {
+  scroll: 'Scrolling', climb: 'Climb', connect: 'Diagram', compare: 'Comparison',
+  organize: 'Checklist', countdown: 'Timer',
+};
 
-function Person({motion, frame, color}) {
-  const entrance = Math.min(frame / 16, 1);
-  const x = motion === 'enter' ? -26 * (1 - entrance) : 0;
-  const tilt = motion === 'think' ? -6 * Math.sin(frame / 17) : 2 * Math.sin(frame / 12);
-  const pointing = motion === 'point' || motion === 'reveal';
-  const armY = pointing ? 109 - 26 * entrance : 125;
-
-  return <g transform={`translate(${x} 0) rotate(${tilt} 133 133)`}>
-    <ellipse cx="132" cy="197" rx="44" ry="9" fill="#111a19" opacity=".65" />
-    <g fill="none" stroke="#f4eee1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M132 91v59l-27 39m27-39 27 39M132 104l-26 24" />
-      <path d={`M132 105l33 ${armY - 105} 19 ${pointing ? -14 : 7}`} />
-      <circle cx="132" cy="68" r="24" fill="#232d29" />
-    </g>
-    <path d="M125 67h1m13 0h1" stroke={color} strokeWidth="4" strokeLinecap="round" />
-  </g>;
+export function sceneLabel(scene, style) {
+  if (style === 'kinetic_typography') return scene.narration.split(/\s+/).slice(0, 3).join(' ');
+  if (scene.metric) return 'Data comparison';
+  return actionNames[sceneAction(scene)] ?? templateNames[scene.template];
 }
 
-function Graphic({template, motion, frame, color}) {
-  const pulse = .76 + .24 * Math.sin(frame / 14) ** 2;
-  const reveal = (index) => Math.max(.2, Math.min(1, (frame - index * 5) / 10));
-  let drawing;
+const formats = {
+  stickman: ['#152321', 'radial-gradient(ellipse at 45% 40%, #253b34 0%, #152321 73%)', '#0a1715'],
+  whiteboard: ['#f8f2e5', 'radial-gradient(ellipse, #fff9eb 18%, #eee5d1)', '#263940'],
+  motion_graphics: ['#18223c', 'radial-gradient(ellipse at 40% 35%, #233763, #151f36 75%)', '#111a30'],
+  kinetic_typography: ['#281d34', 'radial-gradient(ellipse at 40% 40%, #3b2549, #231b31 73%)', '#231b31'],
+};
 
-  switch (template) {
-    case 'question_hook':
-      drawing = <text x="254" y="119" textAnchor="middle" fontSize="65" fontWeight="700" stroke="none" fill={color}>?</text>;
-      break;
-    case 'character_problem':
-      drawing = <path d="m219 95 15-22 15 28 19-44 15 38h15" />;
-      break;
-    case 'cause_effect':
-      drawing = <g opacity={pulse}><circle cx="220" cy="98" r="12" /><path d="M238 98h35m-10-8 10 8-10 8" /><circle cx="292" cy="98" r="12" fill={color} /></g>;
-      break;
-    case 'steps':
-      drawing = <g>{[18, 34, 51].map((height, index) => <rect key={height} x={220 + index * 24} y={120 - height} width="15" height={height} rx="3" opacity={reveal(index)} fill={index === 2 ? color : 'none'} />)}</g>;
-      break;
-    case 'comparison':
-      drawing = <g><rect x="216" y="75" width="35" height="43" rx="5" opacity=".5" /><rect x="261" y="75" width="35" height="43" rx="5" opacity={pulse} /><path d="m268 97 6 6 13-13" /></g>;
-      break;
-    default:
-      drawing = <g><path d="m256 86-25 26h50z" opacity=".6" /><circle cx="256" cy="82" r="10" fill={color} /><circle cx="231" cy="112" r="9" fill="#232d29" /><circle cx="281" cy="112" r="9" fill="#232d29" /></g>;
-  }
-
-  return <svg viewBox="0 0 400 225" width="100%" height="100%" aria-hidden="true">
-    <defs><pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#9aaa9b" opacity=".15" /></pattern></defs>
-    <rect x="64" y="10" width="272" height="204" rx="28" fill="url(#grid)" />
-    <circle cx="202" cy="112" r="85" fill="none" stroke={color} opacity=".1" />
-    <circle cx="202" cy="112" r="102" fill="none" stroke={color} strokeDasharray="2 7" opacity=".13" />
-    <path d="M76 197h247" stroke="#617065" strokeWidth="1" />
-    <Person motion={motion} frame={frame} color={color} />
-    <g opacity={interpolate(frame, [0, 12], [.28, 1], {extrapolateRight: 'clamp'})}>
-      <rect x="199" y="47" width="113" height="95" rx="15" fill="#252d29" stroke={color} strokeOpacity=".48" />
-      <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">{drawing}</g>
-    </g>
-  </svg>;
+function staging(motion, progress) {
+  if (motion === 'enter') return {transform: `translateX(${-2 * (1 - progress) ** 4}%)`};
+  if (motion === 'think') return {transform: `rotate(${1.5 * Math.sin(Math.PI * 2 * progress)}deg)`};
+  if (motion === 'point') return {transform: `translateY(${3 * (1 - progress) ** 3}%)`};
+  if (motion === 'pulse') return {transform: `scale(${1 + .04 * Math.sin(Math.PI * 2 * progress) ** 2})`};
+  if (motion === 'reveal') return {opacity: .68 + .32 * (1 - (1 - progress) ** 5)};
+  return {transform: `scale(${1 + .035 * progress})`};
 }
 
-export function Video({plan}) {
-  const frame = useCurrentFrame();
-  const {width, height} = useVideoConfig();
+export function Video({plan, frame}) {
   const scene = plan.scenes.find(({end}) => frame < end) ?? plan.scenes.at(-1);
   const caption = scene.captions.find(({end}) => frame < end) ?? scene.captions.at(-1);
-  const {color} = styles[scene.template];
-  const vertical = height > width;
-  const unit = Math.min(width, height);
+  const vertical = plan.height > plan.width;
+  const scale = Math.min(plan.width, plan.height) / plan.width;
+  const unit = (percent) => `${percent * scale}cqw`;
+  const localFrame = frame - scene.start;
+  const progress = localFrame / Math.max(1, scene.end - scene.start - 1);
+  const style = plan.style ?? 'stickman';
+  const kinetic = style === 'kinetic_typography';
+  const motionGraphics = style === 'motion_graphics';
+  const [background, gradient, captionColor] = formats[style];
+  const incoming = Math.max(0, 1 - localFrame / 6);
 
-  return <AbsoluteFill style={{background: 'radial-gradient(ellipse at 50% 42%, #303c34, #1a211e 72%)', color: '#f4eee1', fontFamily: 'Arial, sans-serif'}}>
-    <div style={{position: 'absolute', inset: vertical ? '19% -8% 25%' : '7% 8% 21%'}}>
-      <Graphic template={scene.template} motion={scene.motion} frame={frame - scene.start} color={color} />
+  return <div data-style={style} style={{
+    position: 'relative', width: '100%', aspectRatio: plan.width / plan.height, containerType: 'inline-size',
+    overflow: 'hidden', background: gradient, fontFamily: '"Segoe UI", Arial, sans-serif',
+  }}>
+    <div data-visual={kinetic ? 'typography' : scene.metric ? 'data' : sceneAction(scene)}
+      style={{position: 'absolute', inset: kinetic ? '12% 8% 20%' : vertical ? '9% 2% 31%' : '1% 5% 25%'}}>
+      <div style={{position: 'absolute', inset: 0, ...staging(scene.motion, progress)}}>
+        {kinetic
+          ? <KineticType caption={caption} scene={scene} frame={frame} vertical={vertical} />
+          : motionGraphics
+            ? <MotionGraphics scene={scene} progress={progress} vertical={vertical} />
+            : <SceneArt scene={scene} frame={localFrame} progress={progress} style={style} vertical={vertical} />}
+      </div>
     </div>
-    <div style={{position: 'absolute', left: '8%', right: '8%', bottom: vertical ? '13%' : '14%', display: 'flex', justifyContent: 'center', textAlign: 'center'}}>
-      <span style={{background: '#111815', padding: `${unit * .018}px ${unit * .031}px`, borderRadius: unit * .016, fontSize: unit * .047, fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere', minWidth: 0}}>
-        {caption.text}
-      </span>
-    </div>
-  </AbsoluteFill>;
+    {incoming > 0 && <div style={{
+      position: 'absolute', inset: 0, pointerEvents: 'none', background, opacity: incoming * .25,
+      transform: `translateX(${100 * (1 - incoming)}%)`,
+    }} />}
+    {!kinetic && <div data-caption style={{position: 'absolute', left: '7%', right: '7%', bottom: vertical ? '13%' : '10%',
+      display: 'flex', justifyContent: 'center', textAlign: 'center'}}>
+      <span style={{
+        background: captionColor, color: '#fffaf0',
+        padding: `${unit(1.45)} ${unit(2.8)}`, borderRadius: unit(1.3),
+        fontSize: unit(Math.min(4.7, Math.max(2.45, 265 / Math.max(1, caption.text.length)))),
+        fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere', minWidth: 0,
+      }}>{caption.text}</span>
+    </div>}
+  </div>;
 }

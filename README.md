@@ -1,40 +1,39 @@
 # Local AI Video Studio
 
-Paste a script, preview the generated stickman storyboard, and export an H.264 MP4 locally. The first build covers the health checks and deterministic renderer from the handoff. It includes landscape and portrait formats, animated captions, optional supplied narration, and downloadable storyboard, SRT, QC and asset manifest files.
+Turn a finished script into an animated video with local scene planning, English narration, captions, music and scene sound effects. Choose Stickman, Whiteboard, Motion Graphics or Kinetic Typography.
 
-## Run on Windows
+1. Double-click **Start Studio.cmd** and paste your script.
+2. Choose a visual style, landscape or portrait, 720p or 1080p, a narrator and a music bed. Use **Update storyboard** to review the scenes.
+3. Click **Export MP4**. Play or download the finished video, SRT, storyboard, quality report and asset manifest.
 
-See [Start and stop the server](START_STOP_SERVER.md) for the commands to use on this machine.
+## Edit a scene or make a longer video
 
-Install Python 3.12, Node.js 24 or later, and FFmpeg. Add the directory containing both `ffmpeg.exe` and `ffprobe.exe` to `PATH`. Node 24 was used for this build.
+After **Update storyboard**, use the scene picker to change a layout, animation or prop. **Regenerate scene** asks the selected director for another version of that shot. Export uses the reviewed storyboard. Later exports reuse identical scene clips and matching Kokoro narration from local caches.
+
+The script box accepts up to 16,000 characters. For one- to five-minute videos, paste the full script and open **Audio mix and length**. Enter a target from 60 to 300 seconds or leave the field blank for the natural narration length. A target should be close to the natural read time so speech keeps a reasonable pace. The same panel adjusts narration, music and effect levels and trims the start and end of an uploaded recording.
+
+See the [Windows launcher guide](START_STOP_SERVER.md) for setup. **Ollama · Quality** prefers `qwen3.5:4b-q4_K_M`, and **Ollama · Fast** prefers `qwen3.5:2b-q4_K_M`. If only one is installed, both modes can use it. Set `STUDIO_OLLAMA_MODEL` before launching to use a different installed model for Quality. The director chooses actions and props in the registered scene library. The original narration stays in script order.
+
+For a Motion Graphics comparison, use a phrase such as “Completion went from 20% to 65%.” The renderer pulls both values from the script. Kinetic Typography animates each caption as the main on-screen text and still exports the SRT file.
+
+Heart, Michael and Emma are local Kokoro voices. The timed model supports scene-length delivery and uses phoneme boundaries for captions when the groups match. Other generated sections use synthesized phrase durations. A Windows voice or your own recording can replace Kokoro. Uploaded recordings use estimated caption timings. The preview plays the animation and the exported MP4 includes audio.
+
+In a fresh checkout, launch once to create the environment, then add Kokoro with:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-npm.cmd ci
-npm.cmd run build
-.\.venv\Scripts\python.exe -m uvicorn studio.app:app --host 127.0.0.1 --port 8765
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup-kokoro.ps1
 ```
-
-Open [the local studio](http://127.0.0.1:8765). The sample script loads automatically. Edit it and choose **Update storyboard** to refresh the preview, then use **Export MP4**. Add a WAV, MP3, M4A, FLAC, OGG or AAC file if you want narration. The preview plays the silent animation. The final export uses the supplied audio duration and estimates caption timings from word counts, so review the captions against the narration.
-
-Remotion can download its matching headless browser on its first render. To use an existing Chromium browser and keep the first render offline, set `STUDIO_BROWSER` to its executable before starting Uvicorn.
-
-```powershell
-$env:STUDIO_BROWSER = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-```
-
-The studio runs one export at a time and saves output under `.studio/jobs/`. Leave the server running until the export finishes. Visit [health](http://127.0.0.1:8765/api/health) to check dependency discovery.
 
 ## Development
 
-- `studio/` contains the FastAPI app, storyboard planning and export pipeline.
-- `renderer/` contains the React/Remotion composition used by the browser preview and file exporter.
-- `frontend/` contains the local studio interface.
+- `studio/` contains the local API, Ollama director, narration, Playwright capture and FFmpeg assembly.
+- `renderer/Video.jsx` is shared by preview and export.
+- `schemas/storyboard.schema.json` defines the storyboard contract.
+- `tests/fixtures/stickman-script.txt` is the short sample script.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 npm.cmd run build
 ```
 
-Piper voice generation, Ollama direction, music mixing and word-level audio alignment are pending. The repository contains the handoff summary. Its linked detailed specification and `AGENTS.md` were unavailable during this implementation. Review [Remotion licensing](https://www.remotion.dev/license) for your use.
+See the [implementation plan](docs/IMPLEMENTATION_PLAN.md) and [upstream revisions and reuse](docs/LOCKED_UPSTREAMS.md).

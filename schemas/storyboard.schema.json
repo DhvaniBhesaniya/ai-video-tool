@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Caption": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "Caption",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "End",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "",
+            "%"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "start_label": {
+          "title": "Start Label",
+          "type": "string"
+        },
+        "end_label": {
+          "title": "End Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "unit",
+        "start_label",
+        "end_label"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "properties": {
+        "template": {
+          "enum": [
+            "question_hook",
+            "character_problem",
+            "concept_diagram",
+            "cause_effect",
+            "steps",
+            "comparison"
+          ],
+          "title": "Template",
+          "type": "string"
+        },
+        "motion": {
+          "enum": [
+            "enter",
+            "think",
+            "point",
+            "pulse",
+            "reveal",
+            "highlight"
+          ],
+          "title": "Motion",
+          "type": "string"
+        },
+        "prop": {
+          "default": "default",
+          "enum": [
+            "default",
+            "phone",
+            "checklist",
+            "clock",
+            "stairs",
+            "lightbulb",
+            "chart",
+            "brain",
+            "book",
+            "target",
+            "plant",
+            "battery",
+            "reward",
+            "cloud",
+            "gear"
+          ],
+          "title": "Prop",
+          "type": "string"
+        },
+        "secondary": {
+          "default": "default",
+          "enum": [
+            "default",
+            "phone",
+            "checklist",
+            "clock",
+            "stairs",
+            "lightbulb",
+            "chart",
+            "brain",
+            "book",
+            "target",
+            "plant",
+            "battery",
+            "reward",
+            "cloud",
+            "gear"
+          ],
+          "title": "Secondary",
+          "type": "string"
+        },
+        "action": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "scroll",
+            "climb",
+            "connect",
+            "compare",
+            "organize",
+            "countdown",
+            "spotlight"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "narration": {
+          "title": "Narration",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "captions": {
+          "items": {
+            "$ref": "#/$defs/Caption"
+          },
+          "title": "Captions",
+          "type": "array"
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "template",
+        "motion",
+        "id",
+        "narration",
+        "start",
+        "end",
+        "captions"
+      ],
+      "title": "Scene",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "script": {
+      "title": "Script",
+      "type": "string"
+    },
+    "aspect": {
+      "enum": [
+        "16:9",
+        "9:16"
+      ],
+      "title": "Aspect",
+      "type": "string"
+    },
+    "width": {
+      "title": "Width",
+      "type": "integer"
+    },
+    "height": {
+      "title": "Height",
+      "type": "integer"
+    },
+    "fps": {
+      "title": "Fps",
+      "type": "integer"
+    },
+    "style": {
+      "default": "stickman",
+      "enum": [
+        "stickman",
+        "whiteboard",
+        "motion_graphics",
+        "kinetic_typography"
+      ],
+      "title": "Style",
+      "type": "string"
+    },
+    "duration_in_frames": {
+      "title": "Duration In Frames",
+      "type": "integer"
+    },
+    "timing": {
+      "enum": [
+        "estimated",
+        "audio_duration",
+        "narration_phrases",
+        "narration_aligned"
+      ],
+      "title": "Timing",
+      "type": "string"
+    },
+    "planner": {
+      "default": "rules",
+      "enum": [
+        "rules",
+        "ollama"
+      ],
+      "title": "Planner",
+      "type": "string"
+    },
+    "director_model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Director Model"
+    },
+    "planner_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Planner Note"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/Scene"
+      },
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "script",
+    "aspect",
+    "width",
+    "height",
+    "fps",
+    "duration_in_frames",
+    "timing",
+    "scenes"
+  ],
+  "title": "Storyboard",
+  "type": "object"
+}

@@ -1,8 +1,10 @@
 import unittest
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from studio.storyboard import VideoRequest, make_storyboard
+from studio.director import FAST_MODEL, QUALITY_MODEL, create_storyboard, model_for
+from studio.storyboard import VideoRequest, Visual, comparison_metric, make_storyboard
 
 
 class StoryboardTests(unittest.TestCase):
@@ -35,3 +37,81 @@ class StoryboardTests(unittest.TestCase):
             VideoRequest(script=" \n ")
         with self.assertRaises(ValidationError):
             VideoRequest(script="Hello", aspect="1:1")
+
+    def test_phrase_boundaries_and_directed_visuals(self):
+        request = VideoRequest(script="Start here. Now write one line.", aspect="9:16", resolution="1080p")
+        plan = make_storyboard(request, caption_ends=[24, 69], visuals=[
+            Visual(template="steps", motion="reveal", prop="stairs"),
+            Visual(template="concept_diagram", motion="point", prop="checklist"),
+        ])
+        self.assertEqual((plan.width, plan.height), (1080, 1920))
+        self.assertEqual((plan.timing, plan.planner), ("narration_phrases", "ollama"))
+        self.assertEqual([(scene.start, scene.end) for scene in plan.scenes], [(0, 24), (24, 69)])
+        self.assertEqual([scene.narration for scene in plan.scenes], ["Start here.", "Now write one line."])
+        self.assertEqual([scene.prop for scene in plan.scenes], ["stairs", "checklist"])
+        with self.assertRaisesRegex(ValueError, "in order"):
+            make_storyboard(request, caption_ends=[24, 24])
+
+    def test_director_falls_back_without_rewriting_narration(self):
+        request = VideoRequest(script="Put down the phone.", planner="ollama")
+        with patch("studio.director.installed_models", return_value={QUALITY_MODEL}), patch(
+            "studio.director.choose_visuals", side_effect=ValueError("bad response"),
+        ):
+            plan = create_storyboard(request)
+        self.assertEqual(plan.planner, "rules")
+        self.assertEqual(plan.scenes[0].narration, request.script)
+        self.assertIn("offline rules", plan.planner_note)
+        with self.assertRaises(ValidationError):
+            Visual(template="unknown", motion="enter", prop="phone")
+
+    def test_visual_style_and_semantic_actions(self):
+        request = VideoRequest(
+            script="When your brain expects discomfort, it reaches for a reward. Scroll on your phone. Climb one step.",
+            style="whiteboard",
+        )
+        plan = make_storyboard(request, caption_ends=[25, 80, 118, 145], narration_aligned=True)
+        self.assertEqual(plan.style, "whiteboard")
+        self.assertEqual(plan.timing, "narration_aligned")
+        self.assertEqual([(scene.prop, scene.action) for scene in plan.scenes], [
+            ("brain", "connect"), ("phone", "scroll"), ("stairs", "climb"),
+        ])
+        self.assertEqual(plan.scenes[0].secondary, "reward")
+
+    def test_model_tiers_and_fallback_to_installed_model(self):
+        with patch.dict("studio.director.os.environ", {"STUDIO_OLLAMA_MODEL": "custom"}):
+            self.assertEqual(model_for("quality", {QUALITY_MODEL, FAST_MODEL}), QUALITY_MODEL)
+            self.assertEqual(model_for("fast", {QUALITY_MODEL, FAST_MODEL}), FAST_MODEL)
+            self.assertEqual(model_for("quality", {FAST_MODEL}), FAST_MODEL)
+            self.assertEqual(model_for("quality", {"custom", QUALITY_MODEL}), "custom")
+            self.assertIsNone(model_for("quality", set()))
+
+    def test_comparison_shows_the_named_objects_in_script_order(self):
+        request = VideoRequest(script="Instead of tackling the whole checklist, set a timer.")
+        scene = make_storyboard(request).scenes[0]
+        self.assertEqual((scene.action, scene.prop, scene.secondary), ("compare", "checklist", "clock"))
+
+    def test_motion_graphics_charts_explicit_comparisons_only(self):
+        request = VideoRequest(
+            script="Completion rose from 20 percent to 65.5 percent, with a shorter checklist. Start with a small step.",
+            style="motion_graphics",
+        )
+        chart, steps = make_storyboard(request).scenes
+        self.assertEqual((chart.metric.start, chart.metric.end, chart.metric.unit), (20, 65.5, "%"))
+        self.assertEqual((chart.metric.start_label, chart.metric.end_label), ("20%", "65.5%"))
+        self.assertIsNone(steps.metric)
+        count = comparison_metric("It went from 1,200 to 850.")
+        self.assertEqual((count.start, count.end_label), (1200, "850"))
+        for text in ("It grew by 12%.", "From 70% to 110%.", "From 20% to 65 items.", "From 5 to 2 million."):
+            with self.subTest(text=text):
+                self.assertIsNone(comparison_metric(text))
+
+    def test_typography_keeps_caption_cues_and_original_word_order(self):
+        request = VideoRequest(
+            script="One step is enough. Start with an action you can finish today.",
+            style="kinetic_typography", aspect="9:16",
+        )
+        plan = make_storyboard(request, caption_ends=[30, 100, 111], narration_aligned=True)
+        self.assertEqual(plan.style, "kinetic_typography")
+        cues = [cue for scene in plan.scenes for cue in scene.captions]
+        self.assertEqual(" ".join(cue.text for cue in cues), request.script)
+        self.assertEqual([(cue.start, cue.end) for cue in cues], [(0, 30), (30, 100), (100, 111)])

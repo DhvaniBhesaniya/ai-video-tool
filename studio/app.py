@@ -11,8 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .audio import Music, Voice, music_track, voice_options
+from .audio_edit import AudioEdit
+from .director import SceneRevision, create_storyboard, director_options, regenerate_scene
 from .render import JOBS, OUTPUTS, ROOT, available_tools, render, update_job
-from .storyboard import Storyboard, VideoRequest, make_storyboard
+from .storyboard import ReviewedStoryboard, Storyboard, VideoRequest, Visual
 
 log = logging.getLogger(__name__)
 render_slot = Lock()
@@ -51,17 +54,31 @@ async def same_origin_writes(request: Request, call_next):
 @app.get("/api/health")
 def health():
     tools = available_tools()
-    return {"status": "ok", "export_ready": all(tools.values()), "tools": tools, "planner": "offline"}
+    return {
+        "status": "ok", "export_ready": all(tools.values()), "tools": tools,
+        "ollama": director_options(), "voices": voice_options(),
+    }
 
 
 @app.post("/api/storyboard", response_model=Storyboard)
 def storyboard(request: VideoRequest):
-    return make_storyboard(request)
-
-
-def run_job(folder: Path, request: VideoRequest, audio: Path | None) -> None:
     try:
-        render(folder, request, audio)
+        return create_storyboard(request)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/scenes/regenerate", response_model=Visual)
+def scene_revision(request: SceneRevision):
+    return regenerate_scene(request)
+
+
+def run_job(
+    folder: Path, request: VideoRequest, audio: Path | None, voice: Voice, music: Music,
+    sound_effects: bool, edit: AudioEdit, reviewed: ReviewedStoryboard | None,
+) -> None:
+    try:
+        render(folder, request, audio, voice, music, sound_effects, edit, reviewed)
         update_job(folder, "complete", "Export ready")
     except Exception as exc:
         log.exception("Render %s failed", folder.name)
@@ -77,15 +94,33 @@ def run_job(folder: Path, request: VideoRequest, audio: Path | None) -> None:
 @app.post("/api/jobs", status_code=202)
 def start_job(
     background: BackgroundTasks, script: str = Form(), aspect: str = Form("16:9"),
+    resolution: str = Form("720p"), planner: str = Form("rules"), style: str = Form("stickman"),
+    model_tier: str = Form("quality"), voice: Voice = Form("none"), music: Music = Form("none"),
+    sound_effects: bool = Form(False),
+    audio_edit: str | None = Form(None, max_length=4000),
+    reviewed_storyboard: str | None = Form(None, max_length=600_000),
     narration: UploadFile | None = File(None),
 ):
     try:
-        request = VideoRequest(script=script, aspect=aspect)
+        request = VideoRequest(script=script, aspect=aspect, resolution=resolution, planner=planner, style=style, model_tier=model_tier)
+        edit = AudioEdit.model_validate_json(audio_edit) if audio_edit is not None else AudioEdit()
+        reviewed = ReviewedStoryboard.model_validate_json(reviewed_storyboard) if reviewed_storyboard is not None else None
+        if reviewed:
+            reviewed.for_script(request.script)
     except ValidationError as exc:
         raise HTTPException(422, exc.errors(include_context=False, include_input=False)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not narration and (edit.trim_start or edit.trim_end is not None):
+        raise HTTPException(422, "Upload a recording before setting trim points.")
     missing = [tool for tool, ready in available_tools().items() if not ready]
     if missing:
         raise HTTPException(503, f"Export needs {', '.join(missing)}. See README.md for setup.")
+    if not narration and voice != "none" and not voice_options()[voice]:
+        raise HTTPException(503, f"{voice.capitalize()} narration is unavailable. Choose another voice or upload audio.")
+    track = music_track(music)
+    if track and not track.is_file():
+        raise HTTPException(503, "The selected music track is missing.")
     if narration and narration.size is not None and narration.size > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Narration must be 64 MiB or smaller.")
     if not render_slot.acquire(blocking=False):
@@ -101,7 +136,7 @@ def start_job(
                         raise HTTPException(413, "Narration must be 64 MiB or smaller.")
                     output.write(chunk)
         update_job(folder, "queued", "Starting local export")
-        background.add_task(run_job, folder, request, audio)
+        background.add_task(run_job, folder, request, audio, voice, music, sound_effects, edit, reviewed)
     except BaseException:
         try:
             if audio:
@@ -120,6 +155,12 @@ def job_state(job_id: UUID) -> tuple[Path, dict]:
         raise HTTPException(404, "Export was not found.") from exc
     if data["state"] == "complete":
         data["files"] = {name: f"/api/jobs/{job_id.hex}/files/{name}" for name in sorted(OUTPUTS)}
+        try:
+            qc = json.loads((folder / "qc.json").read_text(encoding="utf-8"))
+            if "scenes_reused" in qc:
+                data["scenes"] = {"rendered": qc["scenes_rendered"], "reused": qc["scenes_reused"]}
+        except (OSError, ValueError, KeyError):
+            pass
     return folder, data
 
 
