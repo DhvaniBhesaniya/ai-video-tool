@@ -208,6 +208,10 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# Video Studio dependencies and generated projects
+node_modules/
+.studio/
+
 # Ruff stuff:
 .ruff_cache/
 
