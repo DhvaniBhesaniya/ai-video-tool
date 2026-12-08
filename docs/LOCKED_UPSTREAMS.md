@@ -31,3 +31,18 @@ Kokoro ONNX is [MIT-licensed](https://pypi.org/project/kokoro-onnx/0.6.1/). The 
 | [Frontend Testing Debugging](https://github.com/openai/plugins/tree/981b02c0c44058b595f3b4180002c3ae3c806d40/plugins/build-web-apps/skills/frontend-testing-debugging) | `981b02c0c44058b595f3b4180002c3ae3c806d40` | Markdown and UI metadata. The snapshot has no standalone license for this skill, so the local installation is excluded from Git. |
 
 The eight studio-specific skills live in `.agents/skills/`. The launcher manages runtime dependencies separately.
+
+## Prompt library source
+
+The project includes `prompt-library/videos.json`, a byte-for-byte copy of `data/videos.json` from `awesome-opus5-5-videos` at `92aee2f586ac0715cb3cbcb6384834f98a33383d`. Its SHA-256 is `7d0273e1b39faf3ef9dcd59b039c333c0b477c9f97406d84f8ec08b4e771f1cb`. It contains the text of all 703 prompt files, including 496 marked as full prompts and 207 marked partial or original post. The upstream MIT license is in `prompt-library/LICENSE`. The JSON preserves creator credits and source URLs as archival metadata. The studio reads the prompt text, credits, and categories from disk and displays plain text. The supplied checkout held reference URLs for the original videos and previews. [Pinned source and credits](https://github.com/yihui-dev/awesome-opus5-5-videos/tree/92aee2f586ac0715cb3cbcb6384834f98a33383d)
+
+`prompt-library/prompts/` backs up all 703 original Markdown files from the same revision. Every copied file matched its source SHA-256. The digest of the manifest sorted by relative path is `1328d039b06f84e110cd212f4e93da80322b241a820e406b482ed10157bf4e25`, using lowercase file hashes, two spaces, slash-separated relative paths, and LF line endings.
+
+| Source category | Entries | Use in the studio |
+| --- | ---: | --- |
+| Motion Graphics | 369 | Emphasize one feature, stage a comparison, or time a reveal to the narration. |
+| Explainers | 116 | Break a process into steps, use clear cause-and-effect diagrams, or guide the viewer with animated text. |
+| 3D Scenes | 117 | Browse composition references for future styles. Rendering a 3D scene would require a dedicated renderer. |
+| Interactive | 101 | Browse visual interaction ideas. Playable output would require a separate interactive runtime. |
+
+The **Guided walkthrough** preset draws on the idea of showing a process as a series of actions. **Speech emphasis** and **Phrase reveal** draw on speech-led typography. **Feature spotlight** and **Story reveal** use the ideas of focusing on one feature or following one character through a change. The studio's preset wording, layouts and script content are its own. [Process reference](https://x.com/Ror_Fly/status/2102853258582880547) · [Typography reference](https://x.com/Gdgtify/status/2105570411870130294) · [Feature reference](https://x.com/UtsavChopra30/status/2108510252404560359) · [Story reference](https://x.com/N01ennn/status/2108520767092597182)

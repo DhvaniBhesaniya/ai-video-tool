@@ -269,7 +269,9 @@ def render(
     write_json(folder / "manifest.json", {
         "script": {"source": "user-supplied", "rights": "user review required"},
         "visuals": {"source": "built-in vector animation", "style": plan.style, "license": "project LICENSE"},
-        "planner": {"mode": plan.planner, "model": plan.director_model},
+        "planner": {"mode": plan.planner, "model": plan.director_model,
+                    "provider": plan.director_provider.model_dump() if plan.director_provider else None,
+                    "note": plan.planner_note, "prompt_preset": plan.prompt_preset},
         "narration": audio_source,
         "music": music_source,
         "sound_effects": {"source": "built-in synthesized scene cues", "license": "project LICENSE"} if effects else None,

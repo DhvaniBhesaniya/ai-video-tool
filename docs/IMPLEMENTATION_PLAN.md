@@ -75,4 +75,9 @@ External-recording alignment and Hindi/Hinglish voice evaluation remain in phase
 
 ## Next delivery order
 
-The [project-based production roadmap](PROJECT_PRODUCTION_ROADMAP.md) now defines the next delivery order. Start with the project workspace and D: storage, then add per-video YouTube packages, project feedback, caption styles, watermarks and separate endings.
+1. The project workspace now persists drafts, recordings and render history on the server. The browser supports legacy render import and restoration of an earlier browser draft.
+2. **AI settings** now includes manually started local Ollama, an editable base URL, model selection, multiple enabled profiles and **Test Connection**. Local and hosted OpenAI-compatible APIs are supported through the chat adapter. Native adapters for other protocols are follow-up work.
+3. Run live provider and render acceptance on the personal laptop. Continue the workspace-drive milestone for studio scratch, browser profiles, portable tools and cleanup.
+4. Add per-video YouTube packages and project feedback, then caption styles, watermarks and separate endings.
+
+See the [production roadmap](PROJECT_PRODUCTION_ROADMAP.md#2-add-ai-provider-settings) for provider requirements and acceptance checks, and the [Windows server guide](../START_STOP_SERVER.md) for the startup steps available in this checkout.

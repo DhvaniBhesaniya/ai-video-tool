@@ -31,7 +31,7 @@ p { margin: 0; }
 .panel { border: 1px solid var(--line); border-radius: 15px; background: var(--paper); padding: 19px; box-shadow: 0 2px 6px #333b1910; min-width: 0; }
 .panel-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 textarea { display: block; width: 100%; resize: vertical; min-height: 198px; padding: 12px 13px; line-height: 1.55; color: inherit; }
-textarea, select { background: #fffef9; border: 1px solid var(--line); border-radius: 8px; }
+textarea, select, input[type=text], input[type=url], input[type=password], input[type=search] { background: #fffef9; border: 1px solid var(--line); border-radius: 8px; }
 .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
 .sound-setting { display: flex; align-items: center; gap: 7px; margin: 0 0 14px; }
 .sound-setting input { accent-color: var(--green); }
@@ -44,6 +44,7 @@ input[type=file] { display: block; max-width: 100%; margin: 6px 0; font-size: .8
 .actions button, .downloads a { border-radius: 8px; border: 1px solid var(--line); padding: 9px 12px; font-weight: 650; font-size: .84rem; }
 .primary { background: var(--green); color: #fff; border-color: var(--green) !important; }
 .secondary, .downloads a { background: #fffef9; color: inherit; }
+.danger { background: #fff7f3; color: #8a3a24; border-color: #e3c9bc !important; }
 .actions button:hover:not(:disabled), .downloads a:hover { box-shadow: inset 0 0 0 1px #78917d; }
 .preview-screen { min-height: 95px; display: grid; place-items: center; overflow: hidden; background: #1a211e; border-radius: 10px; color: #fff; }
 .preview-screen.vertical > div { max-width: 225px; }
@@ -70,9 +71,57 @@ input[type=file] { display: block; max-width: 100%; margin: 6px 0; font-size: .8
 .export video { display: block; max-width: 100%; max-height: 375px; background: #1a211e; border-radius: 8px; }
 .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .downloads a { text-decoration: none; }
+.library { display: grid; grid-template-columns: minmax(0, .68fr) minmax(0, 1.32fr); gap: 16px; align-items: start; }
+.name-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.name-form label { flex: 1 1 155px; min-width: 0; }
+.name-form input { display: block; width: 100%; margin-top: 6px; padding: 8px 9px; color: inherit; }
+.name-form .actions { margin: 0; }
+.project-list, .video-list, .legacy-list { display: grid; gap: 8px; list-style: none; margin: 14px 0 0; padding: 0; }
+.project-list button { width: 100%; overflow-wrap: anywhere; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fffef9; color: inherit; }
+.project-list button[aria-pressed=true] { border-color: #4d7d61; background: #edf3e9; }
+.project-list small { display: block; color: var(--muted); margin-top: 3px; }
+.project-renaming { padding-top: 10px; color: var(--green); }
+.project-renaming summary { cursor: pointer; font-size: .83rem; font-weight: 650; }
+.project-renaming .name-form { margin-top: 8px; }
+.heading .project-renaming .name-form, .export .project-renaming .name-form { max-width: 470px; }
+.video-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+.video-list li > a { font-weight: 700; overflow-wrap: anywhere; }
+.video-list a, main > a { color: var(--green); }
+.video-list .actions { margin: 0; align-items: center; }
+.video-list .video-actions { width: 100%; padding-top: 0; }
+.video-list .video-actions > .actions { margin-top: 8px; }
+.link-button { font-size: .84rem; font-weight: 650; }
+.legacy-panel { margin-top: 16px; }
+.legacy-list label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.legacy-list small { display: block; color: var(--muted); font-weight: 400; }
+.library-error { margin-bottom: 14px; }
+.library-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.library-heading a, .heading > a { color: var(--green); }
+.heading > a { display: inline-block; margin-bottom: 8px; }
+.provider-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.provider-form .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
+.provider-form input:not([type=checkbox]) { display: block; width: 100%; padding: 9px; margin-top: 6px; color: inherit; font-weight: 400; }
+.provider-form .sound-setting { margin-top: 8px; margin-bottom: 0; }
+.editor-nav { align-items: center; margin: 0 0 14px; }
+.editor-nav + p { margin-bottom: 4px; }
+.heading h1, .panel-title h2 { overflow-wrap: anywhere; }
+.render-picker { max-width: 310px; margin-bottom: 12px; }
+.recording-actions { margin: 8px 0; align-items: center; overflow-wrap: anywhere; font-size: .82rem; }
+.prompt-category { margin-top: 14px; }
+.prompt-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prompt-filters input { display: block; width: 100%; margin-top: 6px; padding: 9px; color: inherit; }
+.prompt-list { display: grid; gap: 9px; padding: 0; margin: 12px 0; list-style: none; }
+.prompt-list li, .prompt-text { padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #fffef9; overflow-wrap: anywhere; }
+.prompt-list h3, .prompt-text h3 { font-size: .95rem; margin: 0 0 3px; }
+.prompt-list li > .note { font-size: .85rem; }
+.prompt-list .actions, .prompt-selection { margin-top: 8px; align-items: center; }
+.prompt-text { margin-top: 10px; }
+.prompt-text pre { white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; max-height: 240px; font-size: .8rem; margin: 8px 0 0; }
+.prompt-text button { background: #fffef9; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; flex-shrink: 0; }
+.prompt-list button[aria-pressed=true], .production-settings .actions button[aria-pressed=true] { background: #edf3e9; border-color: #4d7d61; }
 
 @media (max-width: 760px) {
-  .workspace { grid-template-columns: 1fr; }
+  .workspace, .library { grid-template-columns: 1fr; }
   main { padding-top: 29px; }
 }
 
@@ -80,4 +129,5 @@ input[type=file] { display: block; max-width: 100%; margin: 6px 0; font-size: .8
   .topbar, main { padding-left: 12px; padding-right: 12px; }
   .panel { padding: 13px; }
   .mode { font-size: .72rem; }
+  .provider-form .settings { grid-template-columns: 1fr; }
 }

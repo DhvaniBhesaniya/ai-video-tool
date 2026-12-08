@@ -2,7 +2,7 @@
 
 The studio will open into a project library. A project such as **Horror Stories** can contain multiple videos, with their own scripts, drafts, renditions and YouTube details. Project defaults carry the channel’s visual and editorial choices into new videos. Each finished export records the settings that produced it.
 
-## Storage and reuse audit
+## Storage and reuse audit from the personal laptop
 
 | What was checked | Current finding |
 | --- | --- |
@@ -29,12 +29,13 @@ Keep one data root under `D:\ai-videos-tools\ai-video-tool\.studio\`. The reposi
         the-last-train--<video-id>/
           video.json
           source/
-            script.txt
             assets/
           drafts/
-            storyboard.json
+            draft.json
           renders/
             <render-id>/
+              job.json
+              settings.json
               video.mp4
               captions.srt
               storyboard.json
@@ -57,7 +58,7 @@ Keep one data root under `D:\ai-videos-tools\ai-video-tool\.studio\`. The reposi
   cache/
 ```
 
-Display names can contain spaces and can be renamed. Use stable IDs and sanitized folder names so naming a project twice, renaming it, or restarting the app leaves its files addressable. Use versioned JSON manifests as the source for the initial library. Store project defaults in `project.json`, per-video overrides and status in `video.json`, and immutable render settings with each MP4. Keep script, branding and uploaded assets as local copies so a draft can be reopened after the original file changes location.
+Display names can contain spaces. Stable IDs and sanitized folder names keep files addressable after a project rename or restart. The workspace uses versioned JSON manifests. Each `draft.json` saves the current script, storyboard and mix together. Uploaded recordings are stored in the video's `source/assets` folder and render settings are saved with each MP4. Planned project defaults and branding fit in the project folder.
 
 ## 1. Build the project workspace
 
@@ -67,23 +68,39 @@ Display names can contain spaces and can be renamed. Use stable IDs and sanitize
 
 **Done when** Horror Stories and a second project each show their own videos, switching or restarting restores the right draft, and a completed 60-second export can be found and played from its project page.
 
-## 2. Move studio-managed storage entirely under the workspace
+**Build status.** The library, editor persistence, render history and legacy import are implemented. Projects, videos and render revisions can be renamed and moved to the studio Trash. Automated desktop and mobile checks use simulated export files. Live playback and export acceptance are on the personal-laptop checklist.
+
+## 2. Add AI provider settings
+
+- Add **Settings → AI Providers** so the user can save and enable several named configurations, choose a default and select an enabled configuration in the editor. Default to **Local Ollama** at `http://127.0.0.1:11434`. Keep that selection when Ollama is offline, show its status, and use **Offline rules** as the fallback. Keep **Offline rules** selectable directly. A provider failure should never switch the user to a cloud provider automatically.
+- For local AI, let the user enter the server base URL, refresh the model list, and choose an installed model or enter its exact ID when discovery is unavailable. Offer the existing Qwen3.5 2B and 4B presets when present. Support Ollama's native API first and add a local OpenAI-compatible option for servers that expose that interface. Run and manage every local AI service in its own terminal. Keep studio startup and shutdown independent of those processes. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
+- For hosted AI, let the user opt in and choose a provider, model ID, API key and base URL where supported. Start with an OpenAI-compatible adapter for services that expose that API. Add native adapters for other APIs as needed. Show the selected provider before sending script text to a hosted service. Store credentials server-side using an OS-backed secret store and show only whether a key is saved. Keep keys out of draft data, logs, browser storage and exports.
+- Give each configuration a **Test Connection** button. From the backend, test the configured URL and credentials with a short structured request to the selected model using sample text. Show the responding model and result, or an actionable error for an unreachable service, invalid credentials, a missing model, a timeout, or incompatible output. Allow testing edited values before saving them.
+- Use the selected provider for storyboard creation and scene regeneration. Validate every response against the registered visual contract, preserve the source narration and scene order, and use reviewed scenes when exporting. Record the actual provider and model or the offline fallback in generation metadata. Keep existing drafts readable and key cached generation by provider configuration and model.
+
+**Done when** a fresh setup defaults to local AI, a manually started local server can be tested and used at an edited URL, and switching between enabled models and providers works after restart. Verify both installed Ollama tiers, a compatible hosted provider through a mocked test, clear failures for unavailable or incompatible providers, and offline storyboard generation with Ollama stopped. Verify that stopping either service leaves the other running and that local fallback sends no cloud requests.
+
+**Build status.** The native local Ollama adapter and the local and hosted OpenAI-compatible profiles are implemented. Local profiles use loopback URLs. The browser checks exercise both model tiers through simulated responses, test an optional hosted profile and verify offline fallback. Real provider and media verification uses the personal laptop. [Verification steps](../START_STOP_SERVER.md#verify-on-the-personal-laptop)
+
+The video editor now has a categorized prompt library. Studio presets apply to the registered planner and persist with drafts and render settings. Source prompts can be browsed as text from the local catalogue in `prompt-library/`. Future renderer work can use selected reference ideas for new registered visuals when the existing style cannot express them. [Prompt source audit](LOCKED_UPSTREAMS.md#prompt-library-source)
+
+## 3. Move studio-managed storage entirely under the workspace
 
 - Set one validated workspace root for models, project files, uploads, export copies, caches, logs, browser profiles and tool scratch. Configure the launcher and its child processes to use D: temp and package locations. Keep portable runtime dependencies under `runtime/tools` as needed. Launch the studio browser with its own D: profile. Write **Save copy** and publishing packages server-side inside the selected video’s folder. Use the canonical MP4 for ordinary playback to avoid creating duplicate copies. [Playwright browser storage](https://playwright.dev/python/docs/api/class-browsertype)
-- Move model ownership to a studio-managed Ollama instance on a separate loopback endpoint. Stage the existing 2B and 4B models under `models/ollama`, verify their manifests and blobs, and exercise both through the new endpoint before switching the app. Use a local portable runtime and verify where its config, logs and scratch actually go. Keep ClipAI’s model source usable. [Ollama on Windows](https://docs.ollama.com/windows)
+- Stage the existing 2B and 4B models under `models/ollama` and verify their manifests and blobs. In the separate Ollama terminal, point `OLLAMA_MODELS` at that folder. If the default port is in use, run on a different loopback port and enter its URL in **Settings → AI Providers**. Exercise both models through that endpoint, verify where the standalone runtime writes its config, logs and scratch, and keep ClipAI’s model source usable. [Ollama on Windows](https://docs.ollama.com/windows)
 - Add a storage screen with a byte-counted cleanup preview for studio-owned regenerated files. Start with dependency caches, audit staging archives and reviewed scratch files. Offer scene and narration cache cleanup separately. Check the resolved path before removal, skip in-use work, and report bytes actually recovered. Keep project files, render revisions, model weights, installed tools and reusable assets outside default cleanup.
 
 **Done when** a clean launch, model call, import, export and **Save copy** trace shows studio-managed writes under `D:\ai-videos-tools\`. Verify the actual child processes as well as the launcher settings. Windows retains responsibility for OS-managed files such as paging and event logs. Storage cleanup should leave existing projects, working runtimes and the neighboring tools intact.
 
-## 3. Generate a YouTube upload package per video
+## 4. Generate a YouTube upload package per video
 
-- Add a **Publishing** panel with AI-generated title options, opening hook options, an editable description, relevant tags and hashtags, thumbnail text or a selected frame, and chapters when the final cut supports them. Use the script, selected project preferences and the actual exported timeline as inputs. Keep an opening hook proposal editable before applying it to a future cut.
+- Add a **Publishing** panel with AI-generated title options, opening hook options, an editable description, relevant tags and hashtags, thumbnail text or a selected frame, and chapters when the final cut supports them. Use the selected AI provider, the script, project preferences and the actual exported timeline. Keep an opening hook proposal editable before applying it to a future cut.
 - Save generated and approved versions against a render ID. Offer copy buttons and a local upload package with approved details, thumbnail, captions and the matching MP4. Treat generating and approving the package as local work. A real upload would be a separate user-authorized action.
 - Validate title, description and tag limits against YouTube’s requirements and build chapter timestamps from the rendered timeline. Give the title, description and thumbnail the main attention in the review UI. [YouTube video fields](https://developers.google.com/youtube/data/reference/rest/v3/videos) · [YouTube tags guidance](https://support.google.com/youtube/answer/146402) · [YouTube chapters](https://support.google.com/youtube/answer/9884579)
 
 **Done when** the user can generate, edit, approve, reopen and copy the correct package for two separate videos in the same project.
 
-## 4. Let the AI improve from the user’s choices
+## 5. Let the AI improve from the user’s choices
 
 - Save approved titles, hooks, descriptions, rejected suggestions and short feedback as project-level editorial memory. Let the user view, edit or remove preferences such as horror pacing, language, tone and title style.
 - Use a bounded selection of approved examples to guide the next local Ollama generation. Show which preferences and examples influenced a draft. Keep the feedback history and prompt versions tied to the project and video. Start with this local feedback loop using the existing models.
@@ -91,7 +108,7 @@ Display names can contain spaces and can be renamed. Use stable IDs and sanitize
 
 **Done when** an approved Horror Stories preference affects the next draft in that project, a second project keeps its own preferences, and removing an example removes it from future suggestions.
 
-## 5. Add caption styles
+## 6. Add caption styles
 
 - Add readable subtitle, bold Shorts, outlined, and word-highlight presets. Provide project defaults and video overrides for font size, colors, outline, background and position. Preview the same preset used for final rendering.
 - Burn styled captions into the MP4 while keeping SRT available for upload and accessibility. Use word highlights when timing supports them and phrase-level animation for estimated cues. Keep Kinetic Typography’s full-screen text as its own existing visual style.
@@ -99,7 +116,7 @@ Display names can contain spaces and can be renamed. Use stable IDs and sanitize
 
 **Done when** two presets render visibly different captions from the same script in both orientations, preserve the underlying transcript and export the SRT.
 
-## 6. Add project branding and a separate ending
+## 7. Add project branding and a separate ending
 
 - Add a text or transparent-logo watermark with position, size and opacity. Save a project default and allow a per-video change or disable. Copy brand assets into the project’s D: branding folder.
 - Add an optional ending segment with its own duration, text, logo and optional audio, such as “Follow for more horror stories.” Let the user preview and edit it separately from the story. Show whether the ending is included in the chosen target duration or extends it.
@@ -109,4 +126,4 @@ Display names can contain spaces and can be renamed. Use stable IDs and sanitize
 
 ## Release checks
 
-Start with the project workspace and D: storage milestones. Set up D: scratch, browser profile and export paths before running the new project's first end-to-end render. Then deliver publishing and feedback as a second checkpoint, followed by caption styles and branding. At each checkpoint, run the automated suite and a browser workflow. Before calling the production workflow ready, repeat the existing 60-second and five-minute render checks with project storage enabled. Re-export one changed scene and verify the untouched clips are reused. Validate that the video page, folder, SRT, branding and publishing package point to the same render.
+Start with the project workspace, AI settings and D: storage milestones. Set up D: scratch, browser profile and export paths before running the new project's first end-to-end render. Then deliver publishing and feedback as a second checkpoint, followed by caption styles and branding. At each checkpoint, run the automated suite and a browser workflow. Before calling the production workflow ready, repeat the existing 60-second and five-minute render checks with project storage enabled. Re-export one changed scene and verify the untouched clips are reused. Validate that the video page, folder, SRT, branding and publishing package point to the same render.

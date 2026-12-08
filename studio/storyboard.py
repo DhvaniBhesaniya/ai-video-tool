@@ -1,9 +1,11 @@
 import re
 from collections.abc import Sequence
 from math import ceil
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+
+from .prompt_library import PRESETS, validate_preset
 
 FPS = 24
 MAX_SCRIPT_CHARS = 16_000
@@ -17,21 +19,32 @@ Prop = Literal[
 ]
 Action = Literal["auto", "scroll", "climb", "connect", "compare", "organize", "countdown", "spotlight"]
 Style = Literal["stickman", "whiteboard", "motion_graphics", "kinetic_typography"]
-Planner = Literal["rules", "ollama"]
+Planner = Literal["rules", "ollama", "provider"]
 ModelTier = Literal["quality", "fast"]
+ProviderId = Annotated[str, StringConstraints(pattern=r"^(?:local-ollama|[a-f0-9]{32})$")]
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class VideoRequest(StrictModel):
+class PresetRequest(StrictModel):
+    style: Style = "stickman"
+    prompt_preset: str | None = Field(default=None, max_length=60)
+
+    @model_validator(mode="after")
+    def check_preset(self):
+        validate_preset(self.prompt_preset, self.style)
+        return self
+
+
+class VideoRequest(PresetRequest):
     script: str = Field(min_length=1, max_length=MAX_SCRIPT_CHARS)
     aspect: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["720p", "1080p"] = "720p"
-    style: Style = "stickman"
     planner: Planner = "rules"
     model_tier: ModelTier = "quality"
+    provider_id: ProviderId | None = None
 
     @field_validator("script")
     @classmethod
@@ -72,6 +85,11 @@ class Scene(Visual):
     metric: Metric | None = None
 
 
+class DirectorProvider(StrictModel):
+    id: ProviderId
+    name: str = Field(min_length=1, max_length=100)
+
+
 class Storyboard(StrictModel):
     script: str
     aspect: Literal["16:9", "9:16"]
@@ -79,10 +97,12 @@ class Storyboard(StrictModel):
     height: int
     fps: int
     style: Style = "stickman"
+    prompt_preset: str | None = None
     duration_in_frames: int
     timing: Literal["estimated", "audio_duration", "narration_phrases", "narration_aligned"]
     planner: Planner = "rules"
     director_model: str | None = None
+    director_provider: DirectorProvider | None = None
     planner_note: str | None = None
     scenes: list[Scene]
 
@@ -96,6 +116,14 @@ class ReviewedStoryboard(StrictModel):
     scenes: list[ReviewedScene] = Field(min_length=1, max_length=2_000)
     planner: Planner = "rules"
     director_model: str | None = Field(default=None, max_length=200)
+    director_provider: DirectorProvider | None = None
+    planner_note: str | None = Field(default=None, max_length=500)
+    prompt_preset: str | None = Field(default=None, max_length=60)
+
+    def for_request(self, request: VideoRequest) -> tuple[Visual, ...]:
+        if request.prompt_preset != self.prompt_preset:
+            raise ValueError("The prompt preset changed. Update the storyboard and review it again.")
+        return self.for_script(request.script)
 
     def for_script(self, script: str) -> tuple[Visual, ...]:
         if [scene.narration for scene in self.scenes] != [" ".join(group) for group in script_groups(script)]:
@@ -173,6 +201,20 @@ def fallback_visual(text: str, index: int) -> Visual:
     return Visual(template=template, motion=motion, prop=primary, secondary=secondary, action=action)
 
 
+def preset_visual(text: str, index: int, preset_id: str | None) -> Visual:
+    visual = fallback_visual(text, index)
+    preset = PRESETS.get(preset_id) if preset_id else None
+    if not preset or visual.action != "auto" or visual.template == "question_hook":
+        return visual
+    if preset.id == "cause-and-effect" and re.search(r"\b(?:causes?|triggers?|as a result|results? in)\b", text, re.I):
+        return visual.model_copy(update={"template": "cause_effect", "motion": "pulse", "action": "connect"})
+    if preset.id == "before-and-after" and re.search(r"\bbefore\b.*\bafter\b", text, re.I):
+        return visual.model_copy(update={"template": "comparison", "motion": "highlight", "action": "compare"})
+    if visual.prop == "default" and visual.motion in {"enter", "point"}:
+        return Visual(template=preset.template, motion=preset.motion, action=preset.action)
+    return visual
+
+
 def resolve_action(visual: Visual) -> Action:
     if visual.action != "auto":
         return visual.action
@@ -214,6 +256,7 @@ def make_storyboard(
     visuals: Sequence[Visual] | None = None,
     planner_note: str | None = None,
     director_model: str | None = None,
+    director_provider: DirectorProvider | None = None,
     narration_aligned: bool = False,
     planner_mode: Planner | None = None,
     target_seconds: float | None = None,
@@ -244,7 +287,7 @@ def make_storyboard(
     timed_ends = iter(caption_ends or ())
     for index, words in enumerate(groups):
         narration = " ".join(words)
-        visual = visuals[index] if visuals is not None else fallback_visual(narration, index)
+        visual = visuals[index] if visuals is not None else preset_visual(narration, index, request.prompt_preset)
         start = end
         captions = []
         for chunk in caption_chunks(words):
@@ -265,7 +308,8 @@ def make_storyboard(
         timing = "narration_aligned"
     return Storyboard(
         script=request.script, aspect=request.aspect, width=width, height=height, fps=FPS, style=request.style,
+        prompt_preset=request.prompt_preset,
         duration_in_frames=duration, timing=timing, scenes=scenes,
         planner=planner_mode or ("ollama" if visuals is not None else "rules"),
-        director_model=director_model, planner_note=planner_note,
+        director_model=director_model, director_provider=director_provider, planner_note=planner_note,
     )

@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
     "Caption": {
       "additionalProperties": false,
@@ -23,6 +22,28 @@
         "end"
       ],
       "title": "Caption",
+      "type": "object"
+    },
+    "DirectorProvider": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:local-ollama|[a-f0-9]{32})$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "DirectorProvider",
       "type": "object"
     },
     "Metric": {
@@ -238,6 +259,18 @@
       "title": "Style",
       "type": "string"
     },
+    "prompt_preset": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prompt Preset"
+    },
     "duration_in_frames": {
       "title": "Duration In Frames",
       "type": "integer"
@@ -256,7 +289,8 @@
       "default": "rules",
       "enum": [
         "rules",
-        "ollama"
+        "ollama",
+        "provider"
       ],
       "title": "Planner",
       "type": "string"
@@ -272,6 +306,17 @@
       ],
       "default": null,
       "title": "Director Model"
+    },
+    "director_provider": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DirectorProvider"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "planner_note": {
       "anyOf": [

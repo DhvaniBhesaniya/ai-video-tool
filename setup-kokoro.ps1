@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $python)) { throw 'Run Start Studio.cmd once before installing Kokoro.' }
+if (-not (Test-Path -LiteralPath $python)) { throw 'Run Start_Studio.cmd -SetupOnly before installing Kokoro.' }
+& $python -c "from importlib.util import find_spec; raise SystemExit(find_spec('pip') is None)"
+if ($LASTEXITCODE -ne 0) { throw 'Run Start_Studio.cmd -SetupOnly to prepare pip before installing Kokoro.' }
 $location = if ($env:STUDIO_KOKORO_DIR) { $env:STUDIO_KOKORO_DIR } else { '.studio/models/kokoro' }
 $modelRoot = (New-Item -ItemType Directory -Force -Path $location).FullName
 $release = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1'
