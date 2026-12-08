@@ -11,6 +11,7 @@ from .audio import MUSIC_REVISION, Music, Voice, cached_narration, music_track, 
 from .audio_edit import AudioEdit, stretch_cues, target_tempo
 from .director import create_storyboard
 from .frames import DIST, ROOT, browser_ready, capture_scene_clips, prune_scene_cache
+from .images import scene_images
 from .sound import write_sound_design
 from .storyboard import FPS, ReviewedStoryboard, Storyboard, VideoRequest
 
@@ -167,12 +168,13 @@ def render(
             update_job(folder, "running", "Generating local narration")
             if not any(char.isalnum() for char in request.script):
                 raise ValueError("Add speakable text to the script or choose silent narration.")
-            audio, cue_ends, audio_source, aligned = cached_narration(
+            audio, cue_ends, audio_source, aligned, word_starts = cached_narration(
                 request.script, voice, work, execute,
                 lambda part, total: update_job(folder, "running", f"Generating narration · scene {part} of {total}"),
             )
             timing["caption_ends"] = cue_ends
             timing["narration_aligned"] = aligned
+            timing["word_starts"] = word_starts
 
         if edit.target_seconds is not None:
             if audio:
@@ -187,6 +189,9 @@ def render(
                 ], timeout=180)
                 audio = adjusted
                 if "caption_ends" in timing:
+                    if timing["word_starts"] is not None:
+                        timing["word_starts"] = [round(frame * target / natural) if frame is not None else None
+                                                 for frame in timing["word_starts"]]
                     timing["caption_ends"] = stretch_cues(timing["caption_ends"], target * FPS)
                 else:
                     timing["audio_seconds"] = target
@@ -195,6 +200,11 @@ def render(
 
         update_job(folder, "running", "Planning scenes")
         plan = create_storyboard(request, reviewed=reviewed, **timing)
+        matching = scene_images(folder.parent.parent if folder.parent.name == "renders" else None)
+        selected_images = {scene.image_id for scene in plan.scenes if scene.image_id}
+        if selected_images - matching.keys():
+            raise ValueError("A still image used by this storyboard is missing.")
+        images = {image_id: matching[image_id] for image_id in sorted(selected_images)}
         write_json(folder / "storyboard.json", plan.model_dump())
         write_captions(folder / "captions.srt", plan)
         effects = work / "effects.wav"
@@ -202,7 +212,7 @@ def render(
             effects = None
         clips = capture_scene_clips(plan, work, lambda percent: update_job(
             folder, "running", f"Rendering animation · {percent}%",
-        ))
+        ), images)
         audible_audio = audio if edit.narration_level else None
         update_job(folder, "running", f"Assembling video · {clips.reused} scenes reused")
         encode(folder, clips.playlist, plan, audible_audio, track, effects, edit)
@@ -254,6 +264,7 @@ def render(
         "width": video.get("width"), "height": video.get("height"), "has_audio": bool(audio_stream),
         "audio_peak_dbfs": audio_peak,
         "caption_timing": plan.timing,
+        "word_aligned_cues": sum(cue.word_starts is not None for scene in plan.scenes for cue in scene.captions),
         "scenes_rendered": clips.rendered,
         "scenes_reused": clips.reused,
         "review": ["Check captions and visuals", "Confirm originality and asset rights"],
@@ -268,7 +279,11 @@ def render(
         }
     write_json(folder / "manifest.json", {
         "script": {"source": "user-supplied", "rights": "user review required"},
-        "visuals": {"source": "built-in vector animation", "style": plan.style, "license": "project LICENSE"},
+        "visuals": {"source": "built-in vector animation", "style": plan.style, "license": "project LICENSE",
+                    "stills": [{**image.metadata(), "sha256": sha256(image.path),
+                                "rights": "NASA / US public domain" if image.id == "blue-marble" else (
+                                    f"{image.provenance['licence']} · {image.provenance['attribution']}" if image.provenance else "user-supplied")}
+                               for image in images.values()]},
         "planner": {"mode": plan.planner, "model": plan.director_model,
                     "provider": plan.director_provider.model_dump() if plan.director_provider else None,
                     "note": plan.planner_note, "prompt_preset": plan.prompt_preset},

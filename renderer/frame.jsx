@@ -17,7 +17,11 @@ window.drawFrame = (frame) => {
         left >= innerWidth * .065 && right <= innerWidth * .935;
     });
   }
-  const caption = document.querySelector('[data-caption] span').getBoundingClientRect();
-  const art = document.querySelector('[data-visual]').getBoundingClientRect();
-  return caption.top >= art.bottom && caption.left >= innerWidth * .069 && caption.right <= innerWidth * .931;
+  const caption = document.querySelector('[data-caption-block]');
+  if (!caption) return true;
+  const art = document.querySelector('[data-visual]')?.getBoundingClientRect();
+  return [caption, ...caption.children].every((element) => {
+    const {top, left, right, bottom} = element.getBoundingClientRect();
+    return top >= (art?.bottom ?? 0) && left >= innerWidth * .065 && right <= innerWidth * .935 && bottom <= innerHeight * .92;
+  });
 };

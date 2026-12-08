@@ -226,3 +226,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local secrets and scratch notes (contain API keys)
+.env
+.env.*
+!.env.example
+info.txt
+today_start.txt
+debug.log

@@ -11,7 +11,8 @@ const props = {
   plant: 'Plant', battery: 'Battery', reward: 'Reward', cloud: 'Cloud', gear: 'Gear',
 };
 
-export const sceneVisual = ({template, motion, prop, secondary, action}) => ({template, motion, prop, secondary, action});
+export const sceneVisual = ({template, motion, prop, secondary, action, queries = [], camera = 'auto', transition = 'auto',
+  headline = ''}) => ({template, motion, prop, secondary, action, queries, camera, transition, headline});
 
 function Choice({label, value, options, onChange, disabled}) {
   return <label>{label}

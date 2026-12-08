@@ -56,7 +56,7 @@ Keep the launcher window open. It prints the local address and opens **Projects*
 .\Start_Studio.cmd -NoBrowser
 ```
 
-Create a project, add a video, paste a short script, select **Offline rules** under **Director**, and click **Update storyboard**. To use the default Local Ollama director, start its service in a separate terminal as described below.
+Create a project and add a video. In **Script**, choose **Exact script**, paste the words to narrate, select **Offline rules** under **Director**, and click **Update storyboard**. Use **Visuals**, **Captions** and **Audio** to adjust the result, then **Export MP4**. To draft narration from a **Creative brief** or use the default Local Ollama director, start its service in a separate terminal as described below.
 
 ## Start local Ollama in a separate terminal
 
@@ -151,9 +151,9 @@ In **AI settings**, open a provider to edit it or choose **Delete provider** to 
 ## Verify on the personal laptop
 
 1. Start the studio with Ollama stopped. Generate a storyboard and confirm that the editor reports the offline fallback while keeping **Local Ollama** selected.
-2. Start Ollama in its own terminal, enter its URL and check **Test Connection** with both installed Qwen models. Generate and regenerate a scene. Confirm that the source script stays in order and that the preview shows the expected model. Stop each service separately and confirm the other keeps running.
+2. Start Ollama in its own terminal, enter its URL and check **Test Connection** with both installed Qwen models. In **Script**, try **Generate script** on a creative brief, edit its narration, then update the storyboard. Regenerate a scene from **Visuals**. Confirm that the source script stays in order and that the preview shows the expected model. Stop each service separately and confirm the other keeps running.
 3. Create two projects, save different scripts and visuals, and attach a recording to one video. Reopen both after a studio restart. Use **Preview legacy imports** to import one previous export and confirm that its original file still opens.
-4. Export a 60-second landscape test and a portrait test. Play both from their video pages. Check audio and sample frames near scene and caption transitions. From each render folder, check `qc.json` and confirm the streams, dimensions and duration with FFprobe.
+4. Export a 60-second landscape test and a portrait test with **Karaoke** or **Punch** selected. Play both from their video pages. Check audio and sample frames near scene and caption transitions. Compare `word_aligned_cues` in `qc.json` with the visible word highlights. Confirm streams, dimensions and duration with FFprobe.
 
    ```powershell
    ffprobe -version

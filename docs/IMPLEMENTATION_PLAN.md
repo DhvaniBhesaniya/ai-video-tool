@@ -73,11 +73,18 @@ The Windows launcher and 19 tests passed. A 50-scene, 733-word Motion Graphics p
 
 External-recording alignment and Hindi/Hinglish voice evaluation remain in phase 3. Cartoon and Illustrated Documentary are the remaining visual styles.
 
+## Preview-first editor and timed caption styles
+
+- The editor keeps the preview and export controls in view while switching between Script, Visuals, Captions, Audio and Exports. Desktop and phone browser checks cover playback, scene selection, tab navigation, saving and export history.
+- Exact Script uses the supplied narration. Creative Brief uses the selected AI provider to draft editable narration and suggest a registered visual style. The browser check simulates the AI response.
+- Cinematic scenes can animate a bundled or uploaded still. Clean, Karaoke, Punch, Boxed and One Word captions share a renderer between preview and export. Compatible speech engines supply word starts for the export. Uploaded recordings still use estimated phrase timing.
+- Two build-laptop samples passed MP4 technical QC with Windows narration and music. The 1080×1920 Cinematic sample ran 8.67 seconds and the 1280×720 Motion Graphics sample ran 10.58 seconds. Each tracked three word-aligned cues. Live model and Kokoro checks for this editor remain assigned to the personal laptop.
+
 ## Next delivery order
 
 1. The project workspace now persists drafts, recordings and render history on the server. The browser supports legacy render import and restoration of an earlier browser draft.
 2. **AI settings** now includes manually started local Ollama, an editable base URL, model selection, multiple enabled profiles and **Test Connection**. Local and hosted OpenAI-compatible APIs are supported through the chat adapter. Native adapters for other protocols are follow-up work.
 3. Run live provider and render acceptance on the personal laptop. Continue the workspace-drive milestone for studio scratch, browser profiles, portable tools and cleanup.
-4. Add per-video YouTube packages and project feedback, then caption styles, watermarks and separate endings.
+4. Add per-video YouTube packages, project feedback, watermarks and separate endings. Evaluate stock footage and generated visuals for topics beyond the built-in scenes and uploaded stills.
 
 See the [production roadmap](PROJECT_PRODUCTION_ROADMAP.md#2-add-ai-provider-settings) for provider requirements and acceptance checks, and the [Windows server guide](../START_STOP_SERVER.md) for the startup steps available in this checkout.

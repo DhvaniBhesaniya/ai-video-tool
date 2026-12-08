@@ -56,6 +56,7 @@ def speech_boundaries(
 ) -> list[float] | None:
     if len(chunks) == 1:
         return [duration]
+    units = [unit for unit in timings for _ in unit.phoneme]
     spoken = list(re.finditer(r"\S+", "".join(unit.phoneme for unit in timings)))
     compact = [unit for unit in timings if not unit.phoneme.isspace()]
     realized = "".join(unit.phoneme for unit in compact)
@@ -64,7 +65,7 @@ def speech_boundaries(
     for chunk in chunks[:-1]:
         count += len(chunk)
         if len(spoken) == len(words):
-            boundaries.append(timings[spoken[count].start()].start)
+            boundaries.append(units[spoken[count].start()].start)
         elif phonemize and compact:
             # Spoken text can fuse neighbors such as "for a". Match the source
             # prefix against the realized phonemes before falling back to short readouts.
@@ -84,7 +85,32 @@ def speech_boundaries(
     return boundaries if all(end - start >= 1 / FPS for start, end in zip([0, *boundaries], boundaries)) else None
 
 
-def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, progress=None) -> tuple[list[int], dict, bool]:
+def measured_word_starts(timings, word_count: int, offset_seconds: float) -> list[int | None]:
+    units = [unit for unit in timings for _ in unit.phoneme]
+    spoken = list(re.finditer(r"\S+", "".join(unit.phoneme for unit in timings)))
+    if len(spoken) != word_count:
+        return [None] * word_count
+    return [round((offset_seconds + units[word.start()].start) * FPS) for word in spoken]
+
+
+def windows_word_starts(phrase: str, timings: Path, offset_seconds: float) -> list[int | None]:
+    spans = [(len(phrase[:word.start()].encode("utf-16-le")) // 2, len(phrase[:word.end()].encode("utf-16-le")) // 2)
+             for word in re.finditer(r"\S+", phrase)]
+    starts = [None] * len(spans)
+    try:
+        for event in timings.read_text(encoding="utf-8").splitlines():
+            position, ticks = map(int, event.split(","))
+            if ticks < 0:
+                continue
+            for index, (start, end) in enumerate(spans):
+                if start <= position < end and starts[index] is None:
+                    starts[index] = round((offset_seconds + ticks / 10_000_000) * FPS)
+    except (OSError, ValueError):
+        return [None] * len(spans)
+    return starts
+
+
+def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, progress=None):
     import numpy as np
     import onnxruntime
     from kokoro_onnx import Kokoro
@@ -98,6 +124,7 @@ def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, p
     voice_id, language = KOKORO_VOICES[voice]
     use_timings = engine.has_timings
     cue_ends = []
+    word_starts = []
     aligned = use_timings
     with wave.open(str(output_path), "wb") as output:
         output.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
@@ -119,8 +146,10 @@ def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, p
                     output.writeframesraw(bytes(round(rate * .16) * 2))
                     cue_ends.extend(round((offset / rate + end) * FPS) for end in bounds[:-1])
                     cue_ends.append(round(output.getnframes() * FPS / rate))
+                    word_starts.extend(measured_word_starts(timings, len(group), offset / rate))
                     continue
             aligned = False
+            word_starts.extend([None] * len(group))
             for index, chunk in enumerate(chunks):
                 samples, rate = engine.create(" ".join(chunk), voice=voice_id, lang=language)
                 output.writeframesraw((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
@@ -131,16 +160,16 @@ def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, p
         "source": f"{KOKORO_RELEASE}/{release}", "engine": "Kokoro ONNX", "voice": voice_id,
         "language": language,
         "license": "Apache-2.0 model", "model_sha256": sha256(model), "voices_sha256": sha256(voices),
-    }, aligned
+    }, aligned, word_starts
 
 
-def synthesize(script: str, voice: Voice, directory: Path, execute, progress=None) -> tuple[Path, list[int], dict, bool]:
+def synthesize(script: str, voice: Voice, directory: Path, execute, progress=None):
     script_lines = script_groups(script)
     output_path = directory / "narration.wav"
     if voice in KOKORO_VOICES:
-        ends, provenance, aligned = kokoro_narration(script_lines, voice, output_path, progress)
+        ends, provenance, aligned, word_starts = kokoro_narration(script_lines, voice, output_path, progress)
         provenance["sha256"] = sha256(output_path)
-        return output_path, ends, provenance, aligned
+        return output_path, ends, provenance, aligned, word_starts
 
     groups = [caption_chunks(words) for words in script_lines]
     phrases = [" ".join(chunk) for group in groups for chunk in group]
@@ -152,12 +181,14 @@ def synthesize(script: str, voice: Voice, directory: Path, execute, progress=Non
         "-File", str(ROOT / "studio" / "voice.ps1"), str(source), str(directory),
     ], timeout=180).strip()
     cue_ends = []
+    word_starts = []
     with wave.open(str(output_path), "wb") as output:
         for index, pause in enumerate(pauses):
             with wave.open(str(directory / f"{index:04}.wav"), "rb") as clip:
                 channels, width, rate = clip.getnchannels(), clip.getsampwidth(), clip.getframerate()
                 if index == 0:
                     output.setparams((channels, width, rate, 0, "NONE", "not compressed"))
+                word_starts.extend(windows_word_starts(phrases[index], directory / f"{index:04}.timing", output.getnframes() / rate))
                 output.writeframesraw(clip.readframes(clip.getnframes()))
                 output.writeframesraw(bytes(round(rate * pause) * channels * width))
                 cue_ends.append(round(output.getnframes() * FPS / rate))
@@ -165,10 +196,10 @@ def synthesize(script: str, voice: Voice, directory: Path, execute, progress=Non
         "source": "Windows System.Speech", "voice": voice_name,
         "rights": "installed Windows voice", "sha256": sha256(output_path),
     }
-    return output_path, cue_ends, provenance, False
+    return output_path, cue_ends, provenance, False, word_starts
 
 
-def cached_narration(script: str, voice: Voice, directory: Path, execute, progress=None) -> tuple[Path, list[int], dict, bool]:
+def cached_narration(script: str, voice: Voice, directory: Path, execute, progress=None):
     if voice not in KOKORO_VOICES:
         return synthesize(script, voice, directory, execute)
     signature = hashlib.sha256(script.encode() + b"\0" + voice.encode())
@@ -182,14 +213,14 @@ def cached_narration(script: str, voice: Voice, directory: Path, execute, progre
     try:
         record = json.loads(metadata.read_text(encoding="utf-8"))
         os.utime(waveform, None)
-        return waveform, record["ends"], record["provenance"], record["aligned"]
+        return waveform, record["ends"], record["provenance"], record["aligned"], record["word_starts"]
     except (OSError, ValueError, KeyError):
         pass
 
-    output, ends, provenance, aligned = synthesize(script, voice, directory, execute, progress)
+    output, ends, provenance, aligned, word_starts = synthesize(script, voice, directory, execute, progress)
     try:
         record = directory / "narration-cache.json"
-        record.write_text(json.dumps({"ends": ends, "provenance": provenance, "aligned": aligned}), encoding="utf-8")
+        record.write_text(json.dumps({"ends": ends, "provenance": provenance, "aligned": aligned, "word_starts": word_starts}), encoding="utf-8")
         shutil.copyfile(output, directory / "narration-cache.wav")
         (directory / "narration-cache.wav").replace(waveform)
         record.replace(metadata)
@@ -204,4 +235,4 @@ def cached_narration(script: str, voice: Voice, directory: Path, execute, progre
                 size -= stat.st_size
     except OSError:
         pass
-    return output, ends, provenance, aligned
+    return output, ends, provenance, aligned, word_starts

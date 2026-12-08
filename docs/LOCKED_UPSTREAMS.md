@@ -22,6 +22,14 @@ The tracks are from Chalkboard’s synthesized [CC0 music library](https://githu
 
 Kokoro ONNX is [MIT-licensed](https://pypi.org/project/kokoro-onnx/0.6.1/). The [duration-enabled release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) distributes weights from [Kokoro-82M under Apache-2.0](https://huggingface.co/hexgrad/Kokoro-82M). The setup script pins the model and voice hashes. The downloaded files stay in the project’s runtime cache.
 
+## Caption reference and scene images
+
+The studio's caption profiles draw on the Personal Clipper presets in `backend/src/clipper/captions/presets.py` at `230942aa385dd7a97fc570bb621875843e9891f1`. That checkout uses the MIT license. The reference file's SHA-256 is `e29e9bb48753cdccde584d89919c806ef686a31bc49d9192163cc96e0ac190d1`. The studio implements the profiles in its own shared React renderer.
+
+`assets/stills/blue-marble.jpg` is the Apollo 17 photograph `AS17-148-22727`, captured December 7, 1972. Credit NASA Johnson Space Center, Earth Science and Remote Sensing Unit. The NASA image is public domain in the United States. The bundled JPEG has SHA-256 `13419b34c17722be52b4a71a7f0beb3ecc8673183c8a2cee8572d5cd9bbe3f93`. The render manifest records the source, credit and hash. [NASA source and revision](https://svs.gsfc.nasa.gov/30613) · [NASA media usage](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+
+For project-specific stills, Pexels is one source for media that can be incorporated into edited videos under its terms. Save the source and check the terms for the intended use before uploading a still. [Pexels terms](https://www.pexels.com/terms-of-service/)
+
 ## Project skills
 
 | Skill | Audited revision | Notes |
@@ -34,15 +42,22 @@ The eight studio-specific skills live in `.agents/skills/`. The launcher manages
 
 ## Prompt library source
 
-The project includes `prompt-library/videos.json`, a byte-for-byte copy of `data/videos.json` from `awesome-opus5-5-videos` at `92aee2f586ac0715cb3cbcb6384834f98a33383d`. Its SHA-256 is `7d0273e1b39faf3ef9dcd59b039c333c0b477c9f97406d84f8ec08b4e771f1cb`. It contains the text of all 703 prompt files, including 496 marked as full prompts and 207 marked partial or original post. The upstream MIT license is in `prompt-library/LICENSE`. The JSON preserves creator credits and source URLs as archival metadata. The studio reads the prompt text, credits, and categories from disk and displays plain text. The supplied checkout held reference URLs for the original videos and previews. [Pinned source and credits](https://github.com/yihui-dev/awesome-opus5-5-videos/tree/92aee2f586ac0715cb3cbcb6384834f98a33383d)
+The prompts come from `awesome-opus5-5-videos` at `92aee2f586ac0715cb3cbcb6384834f98a33383d` (MIT, `prompt-library/LICENSE`). The
+full archive of all 703 prompts, with creator credits and source URLs, is kept in `ai-prompt/awesome-opus5-5-videos/`.
+[Pinned source and credits](https://github.com/yihui-dev/awesome-opus5-5-videos/tree/92aee2f586ac0715cb3cbcb6384834f98a33383d)
 
-`prompt-library/prompts/` backs up all 703 original Markdown files from the same revision. Every copied file matched its source SHA-256. The digest of the manifest sorted by relative path is `1328d039b06f84e110cd212f4e93da80322b241a820e406b482ed10157bf4e25`, using lowercase file hashes, two spaces, slash-separated relative paths, and LF line endings.
+On 2026-12-08 the studio's copy was curated with `scripts/curate_prompt_library.py`:
 
-| Source category | Entries | Use in the studio |
-| --- | ---: | --- |
-| Motion Graphics | 369 | Emphasize one feature, stage a comparison, or time a reveal to the narration. |
-| Explainers | 116 | Break a process into steps, use clear cause-and-effect diagrams, or guide the viewer with animated text. |
-| 3D Scenes | 117 | Browse composition references for future styles. Rendering a 3D scene would require a dedicated renderer. |
-| Interactive | 101 | Browse visual interaction ideas. Playable output would require a separate interactive runtime. |
+1. A keyword filter removed partial prompts and 3D, shader, game, interactive and web-UI prompts, leaving 88 candidates.
+2. The Auto AI router (Groq `openai/gpt-oss-120b`, with Gemini as fallback) scored each candidate 0-10 for a narrated
+   stock-photo and motion-graphics studio, and rewrote the useful ones as direction cards in its own words. 79 were reviewed;
+   9 were not because of free-tier rate limits. Scores: 0-2 for 54 prompts, 3-6 for 15, 7-8 for 10.
+3. The 10 prompts scoring 7 or more became `prompt-library/directions.json`. `prompt-library/videos.json` and
+   `prompt-library/prompts/` now hold only those 10 source prompts; the other 693 copies were removed from the studio copy.
 
-The **Guided walkthrough** preset draws on the idea of showing a process as a series of actions. **Speech emphasis** and **Phrase reveal** draw on speech-led typography. **Feature spotlight** and **Story reveal** use the ideas of focusing on one feature or following one character through a change. The studio's preset wording, layouts and script content are its own. [Process reference](https://x.com/Ror_Fly/status/2102853258582880547) · [Typography reference](https://x.com/Gdgtify/status/2105570411870130294) · [Feature reference](https://x.com/UtsavChopra30/status/2108510252404560359) · [Story reference](https://x.com/N01ennn/status/2108520767092597182)
+Each card records the source slug, author, post URL and reviewing model. `prompt-library/studio-directions.json` holds seven
+studio-written cards (horror, mystery, history, nature and space, psychology, finance shorts, kids and mythology) for genres
+the library did not cover. The studio never executes prompt text; cards only guide the director as data.
+
+The **Guided walkthrough**, **Speech emphasis**, **Phrase reveal**, **Feature spotlight** and **Story reveal** presets were
+written earlier from library ideas in the studio's own words. [Process reference](https://x.com/Ror_Fly/status/2102853258582880547) · [Typography reference](https://x.com/Gdgtify/status/2105570411870130294) · [Feature reference](https://x.com/UtsavChopra30/status/2108510252404560359) · [Story reference](https://x.com/N01ennn/status/2108520767092597182)

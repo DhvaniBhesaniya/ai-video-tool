@@ -1,28 +1,29 @@
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Video, sceneLabel} from '../renderer/Video.jsx';
-import {AudioControls, SceneControls, initialAudioEdit, sceneVisual} from './ProductionControls.jsx';
+import {Video} from '../renderer/Video.jsx';
+import {initialAudioEdit, sceneVisual} from './ProductionControls.jsx';
 import {activeJob, api, jsonRequest, libraryUrl, videoApi} from './api.js';
-import {DeleteButton, NameForm, Projects, renderDetails} from './Projects.jsx';
+import {Projects} from './Projects.jsx';
+import {looksLikePromptScript} from './promptScript.js';
 import {useDraft} from './useDraft.js';
 import {AISettings} from './AISettings.jsx';
-import {PromptLibrary} from './PromptLibrary.jsx';
+import {StudioLayout} from './StudioLayout.jsx';
 import './studio.css';
 
 const sample = 'Why is it so hard to start? When your brain expects discomfort, it reaches for a quick reward. You scroll on your phone. Instead of tackling the whole checklist, set a timer. Then climb one small step at a time.';
 
 function directorFields(director) {
   if (director === 'rules') return {planner: 'rules'};
+  if (director === 'auto' || director === 'auto-private') return {planner: 'auto', private: director === 'auto-private'};
   if (director === 'fast' || director === 'quality') return {planner: 'ollama', model_tier: director};
   return {planner: 'provider', provider_id: director};
 }
-const requestPlan = (script, aspect, resolution, style, director, preset) => api('/api/storyboard',
-  jsonRequest('POST', {script, aspect, resolution, style, prompt_preset: preset, ...directorFields(director)}));
+const requestPlan = (script, aspect, resolution, style, director, preset, captionLook, extra = {}) => api('/api/storyboard',
+  jsonRequest('POST', {script, aspect, resolution, style, prompt_preset: preset, caption_look: captionLook, ...directorFields(director),
+    ...(extra.directives ? {directives: extra.directives} : {}), ...(extra.direction ? {direction: extra.direction} : {})}));
 const maxScript = 16000;
-const renderFiles = {'video.mp4': 'MP4', 'captions.srt': 'Captions', 'storyboard.json': 'Storyboard',
-  'qc.json': 'QC report', 'manifest.json': 'Asset manifest', 'settings.json': 'Render settings'};
 
-function PreviewPlayer({plan, ref}) {
+function PreviewPlayer({plan, ref, imageUrl}) {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const position = useRef(0);
@@ -52,7 +53,7 @@ function PreviewPlayer({plan, ref}) {
   }, [playing, last, plan.fps]);
 
   return <div className="player">
-    <Video plan={plan} frame={frame} />
+    <div className="stage-frame"><Video plan={plan} frame={frame} imageUrl={imageUrl} /></div>
     <div className="transport">
       <button type="button" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
       <input type="range" aria-label="Preview position" min="0" max={last} value={frame}
@@ -65,6 +66,27 @@ function PreviewPlayer({plan, ref}) {
 function Studio({project, video, revision, saved, initialRender, ai}) {
   const endpoint = videoApi(project.id, video.id);
   const [videoName, setVideoName] = useState(video.name);
+  const [tab, setTab] = useState(initialRender ? 'Exports' : 'Script');
+  const [source, setSource] = useState(initialRender ? 'export' : 'preview');
+  const [brief, setBrief] = useState(saved.brief ?? '');
+  const [inputMode, setInputMode] = useState(saved.brief && !saved.script ? 'brief' : 'script');
+  const [briefSeconds, setBriefSeconds] = useState(45);
+  const [writing, setWriting] = useState(false);
+  const [captionLook, setCaptionLook] = useState(saved.captionLook ?? 'clean');
+  const [images, setImages] = useState([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [findingStock, setFindingStock] = useState(false);
+  const [directives, setDirectives] = useState(saved.directives ?? null);
+  const [directiveScript, setDirectiveScript] = useState(saved.directiveScript ?? null);
+  const [direction, setDirection] = useState(saved.direction ?? '');
+  const [directionCards, setDirectionCards] = useState([]);
+  const [promptNote, setPromptNote] = useState('');
+  const [generator, setGenerator] = useState(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateNote, setGenerateNote] = useState('');
+  const [imagePrompt, setImagePrompt] = useState('');
+  const [stockNote, setStockNote] = useState('');
+  const [documentary, setDocumentary] = useState(false);
   const [managing, setManaging] = useState(false);
   const [manageError, setManageError] = useState(null);
   const [script, setScript] = useState(saved.script);
@@ -72,7 +94,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
   const [resolution, setResolution] = useState(saved.resolution ?? '720p');
   const [style, setStyle] = useState(saved.style ?? 'stickman');
   const [promptPreset, setPromptPreset] = useState(saved.promptPreset ?? null);
-  const [director, setDirector] = useState(saved.director ?? ai.default);
+  const [director, setDirector] = useState(saved.director ?? 'auto');
   const [voice, setVoice] = useState(saved.voice ?? 'none');
   const [music, setMusic] = useState(saved.music ?? 'calm');
   const [soundEffects, setSoundEffects] = useState(saved.soundEffects ?? true);
@@ -95,14 +117,16 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     (plan.prompt_preset ?? null) !== promptPreset);
   const short = Number.parseInt(resolution);
   const long = short * 16 / 9;
-  const viewPlan = plan && {...plan, aspect, width: aspect === '9:16' ? short : long, height: aspect === '9:16' ? long : short};
+  const viewPlan = plan && {...plan, aspect, caption_look: captionLook,
+    width: aspect === '9:16' ? short : long, height: aspect === '9:16' ? long : short};
   const busy = submitting || renders.some(activeJob);
   const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
   const exportReady = health?.export_ready;
   const chosenProvider = ai.providers.find(({id}) => id === director);
   const legacyDirector = director === 'fast' || director === 'quality';
   const {save, saveError, saving, dirty} = useDraft(`${endpoint}/draft`, revision, saved,
-    {script, aspect, resolution, style, promptPreset, director, voice, music, soundEffects, audioEdit, plan, recording: audio}, uploading);
+    {script, brief, aspect, resolution, style, captionLook, promptPreset, director, voice, music, soundEffects, audioEdit, plan, recording: audio,
+      directives, directiveScript, direction: direction || null}, uploading);
 
   useEffect(() => {
     api('/api/health').then((status) => {
@@ -110,7 +134,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       if (saved.voice == null) {
         setVoice(status.voices.kokoro ? 'kokoro' : status.voices.windows ? 'windows' : 'none');
       }
-      if (!saved.plan && saved.script.trim()) return requestPlan(saved.script, aspect, resolution, style, 'rules', promptPreset);
+      if (!saved.plan && saved.script.trim()) return requestPlan(saved.script, aspect, resolution, style, 'rules', promptPreset, captionLook);
     }).then((nextPlan) => {
       if (nextPlan) {
         setPlan({...nextPlan, previewDirector: 'rules'});
@@ -118,6 +142,10 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       }
     }).catch((error) => setError(error.message)).finally(() => setPlanning(false));
   }, []);
+
+  useEffect(() => {
+    api(`${endpoint}/images`).then(setImages).catch((failure) => setError(failure.message));
+  }, [endpoint]);
 
   const pendingRender = renders.find(activeJob)?.id;
   const watchedRender = pendingRender || renderId;
@@ -206,18 +234,161 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     if (!removed) setLeaving(false);
   }
 
+  useEffect(() => {
+    api('/api/directions').then((result) => setDirectionCards(result.cards)).catch(() => setDirectionCards([]));
+    api('/api/generate/status').then(setGenerator).catch(() => setGenerator(null));
+  }, []);
+
+  const sceneSubject = (scene) => {
+    const index = plan?.scenes.findIndex(({id}) => id === scene.id) ?? -1;
+    const hint = script === directiveScript && index >= 0 ? directives?.[index]?.visual : '';
+    return hint || scene.queries?.[0] || scene.narration;
+  };
+
+  useEffect(() => {
+    const scene = plan?.scenes.find(({id}) => id === selected);
+    setImagePrompt(scene ? sceneSubject(scene) : '');
+  }, [selected, plan?.scenes.length]);
+
+  async function generateFor(scenes, subjectFor) {
+    setGenerating(true);
+    setError('');
+    let made = 0;
+    const problems = [];
+    const mood = direction && direction !== 'auto' && !directionCards.some((card) => card.id === direction) ? direction.trim() : '';
+    try {
+      for (const [index, scene] of scenes.entries()) {
+        setGenerateNote(`Generating image ${index + 1} of ${scenes.length}… (local generation can take several minutes)`);
+        try {
+          const image = await api(`${endpoint}/generate`, jsonRequest('POST', {
+            subject: subjectFor(scene).slice(0, 400), aspect, style, mood: mood.slice(0, 120),
+            private: director === 'auto-private',
+          }));
+          setImages((items) => [...items.filter((item) => item.id !== image.id), image]);
+          updateScene(scene.id, {image_id: image.id});
+          made += 1;
+        } catch (failure) {
+          problems.push(failure.message);
+          if (/No image generator|SD_CPP_EXE|allowance|rejected|Private mode/.test(failure.message)) break;
+        }
+      }
+      setGenerateNote(`Generated ${made} AI image${made === 1 ? '' : 's'}.` + (problems.length ? ` ${problems[0]}` : ''));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function applyPromptScript() {
+    const result = await api('/api/prompt-script', jsonRequest('POST', {text: script}));
+    if (!result.script.trim()) throw new Error('The prompt script has no NARRATION to speak.');
+    const settings = result.settings;
+    const applied = {
+      script: result.script, style: settings.style ?? style, aspect: settings.aspect ?? aspect,
+      resolution: settings.resolution ?? resolution, captionLook: settings.caption_look ?? captionLook,
+      directives: result.directives, direction: settings.direction_value ?? direction,
+    };
+    setScript(applied.script);
+    if (settings.style && settings.style !== style) {
+      setStyle(settings.style);
+      setPromptPreset(null);
+    }
+    setAspect(applied.aspect);
+    setResolution(applied.resolution);
+    setCaptionLook(applied.captionLook);
+    if (settings.voice && (settings.voice === 'none' || health?.voices?.[settings.voice])) setVoice(settings.voice);
+    if (settings.music) setMusic(settings.music);
+    setDirectives(result.directives);
+    setDirectiveScript(result.directives ? applied.script : null);
+    setDirection(applied.direction ?? '');
+    const changed = ['style', 'aspect', 'resolution', 'caption_look', 'voice', 'music'].filter((key) => settings[key]);
+    setPromptNote(`Prompt script applied: ${result.scene_count} scene${result.scene_count === 1 ? '' : 's'}` +
+      (changed.length ? `, set ${changed.join(', ').replace('caption_look', 'captions')}` : '') +
+      (settings.length_seconds ? `, target length ${settings.length_seconds}s` : '') + '.' +
+      (result.warnings.length ? ` ${result.warnings.join(' ')}` : ''));
+    return applied;
+  }
+
   async function preview() {
     setPlanning(true);
     setError('');
     try {
-      const nextPlan = await requestPlan(script, aspect, resolution, style, director, promptPreset);
+      let request = {script, style, aspect, resolution, captionLook,
+        directives: script === directiveScript ? directives : null, direction};
+      if (looksLikePromptScript(script)) request = await applyPromptScript();
+      const nextPlan = await requestPlan(request.script, request.aspect, request.resolution, request.style, director,
+        request.style === style ? promptPreset : null, request.captionLook, request);
       setPlan({...nextPlan, previewDirector: director});
+      setSource('preview');
       setSelected(nextPlan.scenes[0]?.id);
       player.current?.seekTo(0);
     } catch (error) {
       setError(error.message);
     } finally {
       setPlanning(false);
+    }
+  }
+
+  async function writeFromBrief() {
+    setWriting(true);
+    setError('');
+    try {
+      const draft = await api('/api/brief', jsonRequest('POST', {brief: brief.trim(), seconds: briefSeconds, ...directorFields(director)}));
+      setScript(draft.script);
+      setStyle(draft.style);
+      setPromptPreset(null);
+      setInputMode('script');
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setWriting(false);
+    }
+  }
+
+  async function attachImage(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || !selected) return;
+    setUploadingImage(true);
+    setError('');
+    try {
+      const body = new FormData();
+      body.append('image', file);
+      const image = await api(`${endpoint}/images`, {method: 'POST', body});
+      setImages((items) => [...items.filter((item) => item.id !== image.id), image]);
+      updateScene(selected, {image_id: image.id});
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  async function findStock() {
+    const targets = plan.scenes.filter((scene) => !scene.image_id && scene.queries?.length);
+    if (!targets.length) {
+      setStockNote('Every scene already has a still, or no scene has search phrases.');
+      return;
+    }
+    setFindingStock(true);
+    setError('');
+    setStockNote('');
+    try {
+      const result = await api(`${endpoint}/stock/fill`, jsonRequest('POST', {
+        scenes: targets.map(({id, queries}) => ({id, queries})), aspect, include_wikimedia: documentary,
+      }));
+      const byScene = new Map(result.assignments.map((item) => [item.scene_id, item.image]));
+      setImages((items) => [...items.filter((item) => !result.assignments.some((a) => a.image.id === item.id)),
+        ...result.assignments.map((item) => item.image)]);
+      setPlan((current) => ({...current, edited: result.assignments.length > 0 || current.edited,
+        scenes: current.scenes.map((scene) => byScene.has(scene.id) ? {...scene, image_id: byScene.get(scene.id).id} : scene)}));
+      const missed = targets.length - result.assignments.length;
+      const problems = Object.entries(result.errors).map(([name, reason]) => `${name}: ${reason}`).join('; ');
+      setStockNote(`Added ${result.assignments.length} stock still${result.assignments.length === 1 ? '' : 's'}.` +
+        (missed ? ` ${missed} scene${missed === 1 ? '' : 's'} kept artwork.` : '') + (problems ? ` Skipped ${problems}.` : ''));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setFindingStock(false);
     }
   }
 
@@ -271,6 +442,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       body.append('aspect', aspect);
       body.append('resolution', resolution);
       body.append('style', style);
+      body.append('caption_look', captionLook);
       if (promptPreset) body.append('prompt_preset', promptPreset);
       for (const [name, value] of Object.entries(directorFields(director))) body.append(name, value);
       body.append('voice', voice);
@@ -283,7 +455,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
           planner: plan.planner, director_model: plan.director_model,
           director_provider: plan.director_provider, planner_note: plan.planner_note,
           prompt_preset: plan.prompt_preset,
-          scenes: plan.scenes.map((scene) => ({narration: scene.narration, visual: sceneVisual(scene)})),
+          scenes: plan.scenes.map((scene) => ({narration: scene.narration, visual: sceneVisual(scene), image_id: scene.image_id ?? null})),
         }));
       }
       if (audio) body.append('recording_id', audio.id);
@@ -291,6 +463,8 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       setRenders((items) => [nextJob, ...items]);
       setJob(nextJob);
       setRenderId(nextJob.id);
+      setTab('Exports');
+      setSource('export');
     } catch (error) {
       setError(error.message);
     } finally {
@@ -300,173 +474,42 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
 
   const displayedJob = job?.id === renderId ? job : null;
   const renderName = displayedJob?.name ?? `Render ${renders.length - renders.findIndex(({id}) => id === renderId)}`;
-  useEffect(() => {
-    if (initialRender && window.location.hash === '#export-heading') {
-      document.getElementById('export-heading')?.scrollIntoView();
-    }
-  }, [initialRender]);
+  const selectedScene = plan?.scenes.find((scene) => scene.id === selected);
+  const renameRender = (name) => manageItem(async () => {
+    const id = displayedJob.id;
+    const updated = await api(`${endpoint}/renders/${id}`, jsonRequest('PATCH', {name}));
+    setRenders((items) => items.map((item) => item.id === id ? {...item, ...updated} : item));
+    setJob((current) => current?.id === id ? {...current, ...updated} : current);
+  }, 'render');
 
-  return <main>
-      <div className="heading">
-        <div className="actions editor-nav">
-          <button type="button" className="secondary" disabled={uploading || leaving} onClick={() => leaveEditor(libraryUrl(project.id))}>Back to projects</button>
-          <button type="button" className="secondary" disabled={uploading || leaving} onClick={() => leaveEditor(`/?settings=ai&project=${project.id}&video=${video.id}`)}>AI settings</button>
-          <button type="button" className="secondary" onClick={() => api(`${endpoint}/open-folder`, {method: 'POST'})
-            .catch((error) => setError(error.message))}>Open video folder</button>
-          <span className="muted" role="status">{saving ? 'Saving draft…' : saveError ? 'Draft needs attention' : dirty ? 'Unsaved draft' : 'Draft saved'}</span>
-        </div>
-        <p>{project.name}</p>
-        <h1>{videoName}</h1>
-        <details className="project-renaming" inert={leaving}>
-          <summary>Edit video</summary>
-          <NameForm key={videoName} label="New video name" action="Save video name" initial={videoName} busy={managing}
-            submit={(name) => manageItem(async () => setVideoName((await api(endpoint, jsonRequest('PATCH', {name}))).name))} />
-          <div className="actions"><DeleteButton disabled={managing || busy || uploading}
-            message={`Move “${videoName}” and all its recordings and renders to the studio Trash?`} onDelete={deleteVideo}>Delete video</DeleteButton></div>
-        </details>
-        {manageError?.area === 'video' && <p className="notice" role="alert">{manageError.message}</p>}
-        {saveError && <div className="actions"><p className="notice" role="alert">{saveError.message}</p>
-          {saveError.status !== 409 && <button type="button" className="secondary" onClick={() => save().catch(() => {})}>Retry save</button>}</div>}
-      </div>
-      <div className="workspace" inert={leaving}>
-        <section className="panel editor" aria-labelledby="script-heading">
-          <div className="panel-title"><h2 id="script-heading">Script</h2><span className="muted">{wordCount} words</span></div>
-          <textarea aria-label="Script" value={script} maxLength={maxScript} onChange={(event) => setScript(event.target.value)} spellCheck />
-          {!script && <div className="actions"><button type="button" className="secondary" onClick={() => setScript(sample)}>Use sample script</button></div>}
-          <div className="settings">
-            <label>Visual style
-              <select value={style} onChange={(event) => {setStyle(event.target.value); setPromptPreset(null);}}>
-                <option value="stickman">Stickman</option>
-                <option value="whiteboard">Whiteboard</option>
-                <option value="motion_graphics">Motion Graphics</option>
-                <option value="kinetic_typography">Kinetic Typography</option>
-              </select>
-            </label>
-            <label>Format
-              <select value={aspect} onChange={(event) => setAspect(event.target.value)}>
-                <option value="16:9">Landscape · 16:9</option>
-                <option value="9:16">Portrait · 9:16</option>
-              </select>
-            </label>
-            <label>Resolution
-              <select value={resolution} onChange={(event) => setResolution(event.target.value)}>
-                <option value="720p">720p</option><option value="1080p">1080p</option>
-              </select>
-            </label>
-            <label>Director
-              <select aria-label="Director" value={director} onChange={(event) => setDirector(event.target.value)}>
-                <option value="rules">Offline rules</option>
-                {ai.providers.filter((item) => item.enabled || item.id === director).map((item) =>
-                  <option key={item.id} value={item.id} disabled={!item.enabled}>{item.name}{item.scope === 'hosted' ? ' · Hosted' : ' · Local'}</option>)}
-                {legacyDirector && <option value={director} disabled={!health?.ollama[director]}>Ollama · {director === 'fast' ? 'Fast' : 'Quality'}</option>}
-                {director !== 'rules' && !legacyDirector && !chosenProvider && <option value={director} disabled>Unavailable provider</option>}
-              </select>
-            </label>
-            <label>Narrator
-              <select value={voice} onChange={(event) => setVoice(event.target.value)} disabled={Boolean(audio)}>
-                <option value="windows" disabled={!health?.voices.windows}>Windows voice</option>
-                <option value="kokoro" disabled={!health?.voices.kokoro}>Heart · US English</option>
-                <option value="kokoro_michael" disabled={!health?.voices.kokoro_michael}>Michael · US English</option>
-                <option value="kokoro_emma" disabled={!health?.voices.kokoro_emma}>Emma · UK English</option>
-                <option value="none">Silent</option>
-              </select>
-            </label>
-            <label>Background music
-              <select value={music} onChange={(event) => setMusic(event.target.value)}>
-                <option value="calm">Calm</option><option value="upbeat">Upbeat</option>
-                <option value="wonder">Wonder</option><option value="none">None</option>
-              </select>
-            </label>
-          </div>
-          <PromptLibrary selected={promptPreset} onApply={(preset) => {
-            setStyle(preset.style);
-            setPromptPreset(preset.id);
-          }} onClear={() => setPromptPreset(null)} />
-          {chosenProvider?.scope === 'hosted' && <p className="muted note">Storyboard requests send script text to {chosenProvider.name}.</p>}
-          <label className="sound-setting">
-            <input type="checkbox" checked={soundEffects} onChange={(event) => setSoundEffects(event.target.checked)} />
-            Scene sound effects
-          </label>
-          <label className="upload">Use a recording <span>Optional</span>
-            <input type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aac" disabled={uploading} onChange={uploadRecording} />
-          </label>
-          {uploading && <p className="muted note" role="status">Saving recording…</p>}
-          {audio && <div className="actions recording-actions"><span>{audio.name}</span>
-            <button type="button" className="secondary" disabled={uploading} onClick={() => attachRecording(null)}>Remove recording</button></div>}
-          <p className="muted note">{audio ? 'Your recording replaces the narrator. Caption timing is estimated for recordings.' : 'Narration and music are added during export.'}</p>
-          <AudioControls edit={audioEdit} setEdit={setAudioEdit} hasRecording={Boolean(audio)} music={music} effects={soundEffects} />
-          <div className="actions">
-            <button type="button" className="secondary" disabled={planning || revising || !wordCount} onClick={preview}>{planning ? 'Planning…' : 'Update storyboard'}</button>
-            <button type="button" className="primary" disabled={!exportReady || !wordCount || busy || planning || revising || uploading || managing || plan?.edited && draftChanged} onClick={exportVideo}>{busy ? 'Exporting…' : 'Export MP4'}</button>
-          </div>
-          {health && !exportReady && <p className="notice">Export setup required: {Object.entries(health.tools).filter(([, ready]) => !ready).map(([name]) => name).join(', ')}.</p>}
-          {error && <p className="notice" role="alert">{error}</p>}
-        </section>
-        <section className="panel preview" aria-labelledby="preview-heading">
-          <div className="panel-title">
-            <h2 id="preview-heading">Storyboard preview</h2>
-            {plan && <span className="muted">{(plan.duration_in_frames / plan.fps).toFixed(1)} s · {aspect}</span>}
-          </div>
-          <div className={`preview-screen ${aspect === '9:16' ? 'vertical' : ''}`}>
-            {viewPlan ? <PreviewPlayer key={JSON.stringify([plan.script, plan.style, plan.director_model])}
-              ref={player} plan={viewPlan} /> : <p>{planning ? 'Building storyboard…' : 'Update the storyboard to preview it.'}</p>}
-          </div>
-          {plan?.director_model && <p className="muted note">Directed by {plan.director_provider ? `${plan.director_provider.name} · ` : ''}{plan.director_model}</p>}
-          {plan?.planner_note && <p className="muted note" role="status">{plan.planner_note}</p>}
-          {draftChanged && <p className="muted note">Update the storyboard to preview your edits.</p>}
-          {plan && <ol className="scenes" aria-label="Scenes">
-            {plan.scenes.map((scene, index) => <li key={scene.id}>
-              <button type="button" onClick={() => selectScene(scene.id)} title={scene.narration} aria-pressed={scene.id === selected}>
-                <span className="scene-index">{index + 1}</span>
-                <span><strong>{sceneLabel(scene, plan.style)}</strong><small>{(scene.start / plan.fps).toFixed(1)} s</small></span>
-              </button>
-            </li>)}
-          </ol>}
-          {plan && <SceneControls plan={plan} selected={selected} selectScene={selectScene} updateScene={updateScene}
-            regenerate={regenerate} blocked={Boolean(draftChanged) || planning || revising} revising={revising} />}
-        </section>
-      </div>
-      {renders.length > 0 && <section className="panel export" aria-labelledby="export-heading" inert={leaving}>
-        <div className="panel-title"><h2 id="export-heading">Render history</h2><span role="status" className={displayedJob?.state === 'failed' ? 'notice' : 'muted'}>{displayedJob?.message}</span></div>
-        <label className="render-picker">Export revision <select value={renderId} onChange={(event) => setRenderId(event.target.value)}>
-          {renders.map((item, index) => <option key={item.id} value={item.id}>
-            {`${item.name ?? `Render ${renders.length - index}`} · ${item.state === 'complete' ? renderDetails(item) || 'Ready' : item.state}`}
-          </option>)}
-        </select></label>
-        {displayedJob?.scenes && <p className="muted note">{displayedJob.scenes.rendered} rendered · {displayedJob.scenes.reused} reused</p>}
-        {displayedJob?.files?.['video.mp4'] && <video key={displayedJob.id} controls preload="metadata" src={displayedJob.files['video.mp4']} />}
-        {displayedJob && <>
-          <div className="downloads">
-            {Object.entries(renderFiles).filter(([file]) => displayedJob.files?.[file]).map(([file, label]) =>
-              <a key={file} href={displayedJob.files[file]} download={file}>{label} ↓</a>)}
-          </div>
-          <div className="actions">
-            <button type="button" className="secondary" onClick={() => api(`${endpoint}/renders/${displayedJob.id}/open-folder`,
-              {method: 'POST'}).catch((error) => setError(error.message))}>Open render folder</button>
-          </div>
-          <details className="project-renaming" key={displayedJob.id}>
-            <summary>Edit render</summary>
-            <NameForm key={renderName} label="New render name" action="Save render name" initial={renderName}
-              busy={managing || activeJob(displayedJob)} submit={(name) => manageItem(async () => {
-                const id = displayedJob.id;
-                const updated = await api(`${endpoint}/renders/${id}`, jsonRequest('PATCH', {name}));
-                setRenders((items) => items.map((item) => item.id === id ? {...item, ...updated} : item));
-                setJob((current) => current?.id === id ? {...current, ...updated} : current);
-              }, 'render')} />
-            <div className="actions"><DeleteButton disabled={managing || activeJob(displayedJob)}
-              message={`Move “${renderName}” and its export files to the studio Trash?`}
-              onDelete={() => manageItem(async () => {
-                const id = displayedJob.id;
-                await api(`${endpoint}/renders/${id}`, {method: 'DELETE'});
-                setRenders((items) => items.filter((item) => item.id !== id));
-                setRenderId((current) => current === id ? renders.find((item) => item.id !== id)?.id : current);
-                setJob((current) => current?.id === id ? null : current);
-              }, 'render')}>Delete render</DeleteButton></div>
-          </details>
-          {manageError?.area === 'render' && <p className="notice" role="alert">{manageError.message}</p>}
-        </>}
-      </section>}
-  </main>;
+  const deleteRender = () => manageItem(async () => {
+    const id = displayedJob.id;
+    await api(`${endpoint}/renders/${id}`, {method: 'DELETE'});
+    setRenders((items) => items.filter((item) => item.id !== id));
+    setRenderId((current) => current === id ? renders.find((item) => item.id !== id)?.id : current);
+    setJob((current) => current?.id === id ? null : current);
+  }, 'render');
+
+  return <StudioLayout
+    identity={{project, video, videoName, setVideoName, endpoint, health, managing, leaving, uploading, saving, saveError,
+      dirty, error, manageError}}
+    inputs={{tab, setTab, source, setSource, brief, setBrief, inputMode, setInputMode, briefSeconds, setBriefSeconds,
+      script, setScript, sample, maxScript, director, setDirector, ai, chosenProvider, legacyDirector, wordCount, promptNote,
+      applyPrompt: () => applyPromptScript().catch((failure) => setError(failure.message))}}
+    picture={{style, changeStyle: (value) => {setStyle(value); setPromptPreset(null);}, aspect, setAspect, resolution,
+      setResolution, promptPreset, applyPreset: (preset) => {setStyle(preset.style); setPromptPreset(preset.id);},
+      clearPreset: () => setPromptPreset(null), captionLook, setCaptionLook, images, uploadingImage, findingStock, stockNote, documentary, setDocumentary,
+      direction, setDirection, directionCards, generator, generating, generateNote, imagePrompt, setImagePrompt}}
+    sound={{audio, voice, setVoice, music, setMusic, soundEffects, setSoundEffects, audioEdit, setAudioEdit}}
+    timeline={{plan, selected, draftChanged, planning, revising, selectedScene, viewPlan}}
+    delivery={{renderId, setRenderId, displayedJob, renderName, renders, busy, exportReady}}
+    tasks={{save, leaveEditor, manageItem, deleteVideo, exportVideo, preview, writeFromBrief, writing, attachImage, findStock,
+      generateMissing: () => generateFor(plan.scenes.filter((scene) => !scene.image_id), sceneSubject),
+      generateSelected: () => generateFor(plan.scenes.filter((scene) => scene.id === selected), () => imagePrompt),
+      attachRecording, uploadRecording, selectScene, updateScene, regenerate, renameRender, deleteRender, showError: setError}}
+    previewPlayer={viewPlan && <PreviewPlayer key={JSON.stringify([plan.script, plan.style, plan.director_model])}
+      ref={player} plan={viewPlan} imageUrl={(id) => `${endpoint}/images/${id}`} />}
+  />;
 }
 
 function VideoPage({projectId, videoId, renderId}) {

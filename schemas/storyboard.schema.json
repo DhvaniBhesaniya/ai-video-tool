@@ -14,6 +14,21 @@
         "end": {
           "title": "End",
           "type": "integer"
+        },
+        "word_starts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Word Starts"
         }
       },
       "required": [
@@ -174,6 +189,48 @@
           "title": "Action",
           "type": "string"
         },
+        "queries": {
+          "items": {
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Queries",
+          "type": "array"
+        },
+        "camera": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "push_in",
+            "pull_out",
+            "pan_left",
+            "pan_right",
+            "static"
+          ],
+          "title": "Camera",
+          "type": "string"
+        },
+        "transition": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "cut",
+            "fade",
+            "slide",
+            "zoom",
+            "flash"
+          ],
+          "title": "Transition",
+          "type": "string"
+        },
+        "headline": {
+          "default": "",
+          "maxLength": 60,
+          "title": "Headline",
+          "type": "string"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -207,6 +264,19 @@
             }
           ],
           "default": null
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "pattern": "^(?:blue-marble|[a-f0-9]{64})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Id"
         }
       },
       "required": [
@@ -254,9 +324,23 @@
         "stickman",
         "whiteboard",
         "motion_graphics",
-        "kinetic_typography"
+        "kinetic_typography",
+        "cinematic"
       ],
       "title": "Style",
+      "type": "string"
+    },
+    "caption_look": {
+      "default": "clean",
+      "enum": [
+        "clean",
+        "karaoke",
+        "pop",
+        "boxed",
+        "one_word",
+        "off"
+      ],
+      "title": "Caption Look",
       "type": "string"
     },
     "prompt_preset": {
@@ -290,7 +374,8 @@
       "enum": [
         "rules",
         "ollama",
-        "provider"
+        "provider",
+        "auto"
       ],
       "title": "Planner",
       "type": "string"

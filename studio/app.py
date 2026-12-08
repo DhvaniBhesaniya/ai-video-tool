@@ -11,18 +11,19 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import director
+from . import assets, director, directions, generate, prompt_script
 from .ai_providers import DefaultProvider, ProviderError, ProviderSave, ProviderTest
 from .audio import Music, Voice, music_track, voice_options
 from .audio_edit import AudioEdit
 from .director import SceneRevision, create_storyboard, director_options, regenerate_scene
+from .images import save_image, scene_images
 from .projects import DraftUpdate, LegacyImport, MAX_AUDIO_BYTES, NamedItem, NewVideo, RecordingId, Workspace, now, render_summary
 from .prompt_library import get_reference, search_references, studio_presets
 from .render import JOBS, OUTPUTS, ROOT, available_tools, render, update_job, write_json
-from .storyboard import ProviderId, ReviewedStoryboard, Storyboard, VideoRequest, Visual
+from .storyboard import CaptionLook, ImageId, ProviderId, Query as SearchPhrase, ReviewedStoryboard, StrictModel, Storyboard, VideoRequest, Visual
 
 log = logging.getLogger(__name__)
 render_slot = Lock()
@@ -86,6 +87,11 @@ def storyboard(request: VideoRequest):
         return create_storyboard(request)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/brief")
+def write_from_brief(request: director.BriefRequest):
+    return director.draft_script(request)
 
 
 @app.post("/api/scenes/regenerate", response_model=Visual)
@@ -205,6 +211,147 @@ def upload_recording(project_id: UUID, video_id: UUID, recording: UploadFile = F
         return workspace.upload_recording(folder, recording.filename or "Recording", recording.file)
 
 
+@app.get(video_route + "/images")
+def list_images(project_id: UUID, video_id: UUID):
+    return [image.metadata() for image in scene_images(workspace.video(project_id, video_id)).values()]
+
+
+@app.post(video_route + "/images", status_code=201)
+def upload_image(project_id: UUID, video_id: UUID, image: UploadFile = File()):
+    with workspace.lock:
+        video = workspace.video(project_id, video_id)
+        try:
+            return save_image(video, image.filename or "Uploaded image", image.file).metadata()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@app.get(video_route + "/images/{image_id}")
+def get_image(project_id: UUID, video_id: UUID, image_id: ImageId):
+    image = scene_images(workspace.video(project_id, video_id)).get(image_id)
+    if not image:
+        raise HTTPException(404, "Scene image was not found.")
+    return FileResponse(image.path, media_type=image.media_type, headers={"X-Content-Type-Options": "nosniff"})
+
+
+class StockQuery(StrictModel):
+    queries: list[SearchPhrase] = Field(min_length=1, max_length=3)
+    aspect: str = Field(default="16:9", pattern=r"^(?:16:9|9:16)$")
+    include_wikimedia: bool = False
+    commercial_only: bool = True
+
+
+class StockScene(StrictModel):
+    id: str = Field(max_length=40)
+    queries: list[SearchPhrase] = Field(default_factory=list, max_length=4)
+
+
+class StockFill(StrictModel):
+    scenes: list[StockScene] = Field(min_length=1, max_length=300)
+    aspect: str = Field(default="16:9", pattern=r"^(?:16:9|9:16)$")
+    include_wikimedia: bool = False
+    commercial_only: bool = True
+
+
+class StockPick(StrictModel):
+    provider: str = Field(max_length=20)
+    id: str = Field(max_length=80)
+    title: str = Field(max_length=200)
+    author: str = Field(max_length=200)
+    page_url: str = Field(max_length=500)
+    preview_url: str = Field(default="", max_length=800)
+    download_urls: list[str] = Field(min_length=1, max_length=3)
+    width: int = 0
+    height: int = 0
+    licence: str = Field(max_length=100)
+    licence_url: str = Field(default="", max_length=500)
+    commercial_ok: bool
+    attribution: str = Field(max_length=400)
+    query: str = Field(default="", max_length=80)
+    score: float = 0.0
+    notes: list[str] = Field(default_factory=list, max_length=4)
+    rank: int = Field(default=0, ge=0, le=1000)
+
+
+def stock_providers(include_wikimedia: bool) -> tuple[str, ...]:
+    return (*assets.AUTO_PROVIDERS, *(assets.DOCUMENTARY_PROVIDERS if include_wikimedia else ()))
+
+
+class PromptScriptText(StrictModel):
+    text: str = Field(min_length=1, max_length=40_000)
+
+
+@app.post("/api/prompt-script")
+def read_prompt_script(request: PromptScriptText):
+    return prompt_script.parse(request.text).public()
+
+
+@app.get("/api/directions")
+def list_directions():
+    return {"cards": directions.listing()}
+
+
+class GenerateRequest(StrictModel):
+    subject: str = Field(min_length=3, max_length=400)
+    aspect: str = Field(default="16:9", pattern=r"^(?:16:9|9:16)$")
+    style: str = Field(default="cinematic", max_length=30)
+    mood: str = Field(default="", max_length=120)
+    avoid: str = Field(default="", max_length=200)
+    engine: str = Field(default="auto", pattern=r"^(?:auto|cloudflare|local)$")
+    private: bool = False
+    seed: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+
+@app.get("/api/generate/status")
+def generator_status():
+    return generate.status()
+
+
+@app.post(video_route + "/generate", status_code=201)
+def generate_scene_still(project_id: UUID, video_id: UUID, request: GenerateRequest):
+    with workspace.lock:
+        video = workspace.video(project_id, video_id)
+    try:
+        return generate.generate_still(video, request.subject, aspect=request.aspect, style=request.style, mood=request.mood,
+                                       avoid=request.avoid, engine=request.engine, private=request.private,
+                                       seed=request.seed).metadata()
+    except assets.AssetError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@app.get("/api/stock/providers")
+def stock_provider_status():
+    return {"providers": assets.available_providers(), "auto": list(assets.AUTO_PROVIDERS)}
+
+
+@app.post("/api/stock/search")
+def stock_search(request: StockQuery):
+    hits, errors = assets.search_stock(request.queries, request.aspect, providers=stock_providers(request.include_wikimedia),
+                                       commercial_only=request.commercial_only)
+    return {"hits": [hit.public() for hit in hits], "errors": errors}
+
+
+@app.post(video_route + "/stock/use", status_code=201)
+def stock_use(project_id: UUID, video_id: UUID, pick: StockPick):
+    with workspace.lock:
+        video = workspace.video(project_id, video_id)
+        try:
+            hit = assets.StockHit(**{**pick.model_dump(), "download_urls": tuple(pick.download_urls), "notes": tuple(pick.notes)})
+            return assets.download_hit(hit, video).metadata()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@app.post(video_route + "/stock/fill")
+def stock_fill(project_id: UUID, video_id: UUID, request: StockFill):
+    with workspace.lock:
+        video = workspace.video(project_id, video_id)
+    assignments, errors = assets.fill_scenes(
+        [scene.model_dump() for scene in request.scenes], video, request.aspect,
+        providers=stock_providers(request.include_wikimedia), commercial_only=request.commercial_only)
+    return {"assignments": assignments, "errors": errors}
+
+
 @app.get("/api/imports/legacy")
 def legacy_preview():
     return workspace.legacy_preview()
@@ -264,10 +411,13 @@ def start_job(
     project_id: UUID | None = Form(None), video_id: UUID | None = Form(None),
     recording_id: RecordingId | None = Form(None), provider_id: Annotated[ProviderId | None, Form()] = None,
     prompt_preset: Annotated[str | None, Form(max_length=60)] = None,
+    caption_look: Annotated[CaptionLook, Form()] = "clean",
+    private: Annotated[bool, Form()] = False,
 ):
     try:
         request = VideoRequest(script=script, aspect=aspect, resolution=resolution, planner=planner, style=style,
-                               model_tier=model_tier, provider_id=provider_id, prompt_preset=prompt_preset)
+                               model_tier=model_tier, provider_id=provider_id, prompt_preset=prompt_preset, caption_look=caption_look,
+                               private=private)
         edit = AudioEdit.model_validate_json(audio_edit) if audio_edit is not None else AudioEdit()
         reviewed = ReviewedStoryboard.model_validate_json(reviewed_storyboard) if reviewed_storyboard is not None else None
         if reviewed:
@@ -296,6 +446,10 @@ def start_job(
     # Publish the queued job under the same lock used when moving projects to Trash.
     with workspace.lock:
         video_folder = workspace.video(project_id, video_id) if project_id and video_id else None
+        if reviewed and any(scene.image_id for scene in reviewed.scenes):
+            available_images = scene_images(video_folder)
+            if any(scene.image_id and scene.image_id not in available_images for scene in reviewed.scenes):
+                raise HTTPException(422, "A scene image is unavailable. Choose a saved still from this video.")
         saved_recording = workspace.recording(video_folder, recording_id) if video_folder and recording_id else None
         if not render_slot.acquire(blocking=False):
             raise HTTPException(409, "An export is already running.")

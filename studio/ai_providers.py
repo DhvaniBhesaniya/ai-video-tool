@@ -257,7 +257,7 @@ http = build_opener(ProxyHandler({}), NoRedirect())
 
 def request_json(url: str, timeout: int, payload: dict | None = None, key: str | None = None) -> dict:
     body = json.dumps(payload).encode() if payload is not None else None
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "LocalAIVideoStudio/1.0"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:

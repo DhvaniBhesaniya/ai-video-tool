@@ -19,13 +19,13 @@ from pydantic import Field, StringConstraints
 from .audio import Music, Voice
 from .audio_edit import AudioEdit
 from .render import OUTPUTS, probe, write_json
-from .storyboard import MAX_SCRIPT_CHARS, ProviderId, Storyboard, StrictModel, Style, script_groups
+from .storyboard import MAX_SCRIPT_CHARS, CaptionLook, ProviderId, SceneDirective, Storyboard, StrictModel, Style, script_groups
 
 log = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 64 * 1024 * 1024
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 RecordingId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-DirectorChoice = Literal["rules", "fast", "quality"] | ProviderId
+DirectorChoice = Literal["rules", "fast", "quality", "auto", "auto-private"] | ProviderId
 
 
 class NamedItem(StrictModel):
@@ -44,11 +44,16 @@ class DraftPlan(Storyboard):
 
 class Draft(StrictModel):
     script: str = Field(default="", max_length=MAX_SCRIPT_CHARS)
+    brief: str = Field(default="", max_length=8_000)
     aspect: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["720p", "1080p"] = "720p"
     style: Style = "stickman"
+    caption_look: CaptionLook = Field(default="clean", alias="captionLook")
     prompt_preset: str | None = Field(default=None, alias="promptPreset", max_length=60)
     director: DirectorChoice | None = None
+    directives: list[SceneDirective] | None = Field(default=None, max_length=2_000)
+    directive_script: str | None = Field(default=None, alias="directiveScript", max_length=MAX_SCRIPT_CHARS)
+    direction: str | None = Field(default=None, max_length=1_200)
     voice: Voice | None = None
     music: Music = "calm"
     sound_effects: bool = Field(default=True, alias="soundEffects")
@@ -58,7 +63,7 @@ class Draft(StrictModel):
 
 
 class NewVideo(NamedItem):
-    draft: Draft = Field(default_factory=Draft)
+    draft: Draft = Field(default_factory=lambda: Draft(style="cinematic"))
 
 
 class DraftUpdate(StrictModel):
@@ -364,10 +369,10 @@ class Workspace:
         draft = Draft()
         try:
             plan = Storyboard.model_validate(read_json(source / "storyboard.json"))
-            director = plan.director_provider.id if plan.director_provider else "quality" if plan.planner == "ollama" else "rules"
+            director = plan.director_provider.id if plan.director_provider else "quality" if plan.planner == "ollama" else "auto" if plan.planner == "auto" else "rules"
             saved_plan = DraftPlan(**plan.model_dump(), previewDirector=director)
             resolution = "1080p" if min(plan.width, plan.height) == 1080 else "720p"
-            draft = Draft(script=plan.script, style=plan.style, promptPreset=plan.prompt_preset, aspect=plan.aspect, resolution=resolution,
+            draft = Draft(script=plan.script, style=plan.style, captionLook=plan.caption_look, promptPreset=plan.prompt_preset, aspect=plan.aspect, resolution=resolution,
                           director=director, plan=saved_plan)
         except (OSError, ValueError):
             pass

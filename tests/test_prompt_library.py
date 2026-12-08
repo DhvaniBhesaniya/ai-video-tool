@@ -28,11 +28,12 @@ def reference_fixture(path):
 
 
 class PromptLibraryTests(unittest.TestCase):
-    def test_project_catalogue_contains_all_source_prompts(self):
+    def test_project_catalogue_matches_its_index_file(self):
+        rows = json.loads(prompt_library.REFERENCE_FILE.read_text(encoding="utf-8"))
         data = prompt_library.search_references(None, "", 0)
         self.assertTrue(data["available"])
-        self.assertEqual(data["total"], 703)
-        self.assertTrue(prompt_library.get_reference("ror-fly-880547")["prompt"].strip())
+        self.assertEqual(data["total"], len(rows))
+        self.assertTrue(prompt_library.get_reference(rows[0]["slug"])["prompt"].strip())
 
     def test_local_index_filters_paginates_and_keeps_raw_text_on_its_own_endpoint(self):
         with TemporaryDirectory() as temporary:

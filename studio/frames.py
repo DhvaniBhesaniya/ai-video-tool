@@ -10,6 +10,7 @@ from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
 
+from .images import SceneImage
 from .storyboard import Scene, Storyboard
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,7 +63,8 @@ def local_scene(scene: Scene) -> Scene:
         "start": 0,
         "end": scene.end - scene.start,
         "captions": [
-            cue.model_copy(update={"start": cue.start - scene.start, "end": cue.end - scene.start})
+            cue.model_copy(update={"start": cue.start - scene.start, "end": cue.end - scene.start,
+                                   "word_starts": [frame - scene.start for frame in cue.word_starts] if cue.word_starts else None})
             for cue in scene.captions
         ],
     })
@@ -75,17 +77,22 @@ def renderer_revision() -> str:
     return signature.hexdigest()
 
 
-def scene_key(scene: Scene, plan: Storyboard, revision: str) -> str:
-    payload = (revision, plan.style, plan.width, plan.height, plan.fps, local_scene(scene).model_dump())
+def scene_key(scene: Scene, plan: Storyboard, revision: str, image_hash: str | None = None) -> str:
+    payload = (revision, plan.style, plan.caption_look, plan.width, plan.height, plan.fps, image_hash, local_scene(scene).model_dump(exclude={"queries"}))
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def serve_bundle(route):
+def serve_bundle(route, images: dict[str, SceneImage]):
     url = urlsplit(route.request.url)
     if url.netloc == "studio-render.invalid":
         if url.path == "/render.html":
             route.fulfill(path=DIST / "render.html", content_type="text/html")
             return
+        if url.path.startswith("/stills/"):
+            image = images.get(url.path.removeprefix("/stills/"))
+            if image:
+                route.fulfill(path=image.path, content_type=image.media_type)
+                return
         if url.path.startswith("/assets/"):
             asset = DIST / "assets" / Path(url.path).name
             if asset.is_file() and asset.suffix == ".js":
@@ -97,9 +104,12 @@ def serve_bundle(route):
 def encode_scene(page, cdp, plan: Storyboard, clip: Path, deadline: float, progress) -> bool:
     scene = plan.scenes[0]
     cue_starts = {cue.start for cue in scene.captions}
-    animated_text = plan.style == "kinetic_typography"
+    animated_text = plan.style == "kinetic_typography" or plan.caption_look in {"karaoke", "pop", "one_word"}
     safe = True
     page.evaluate("(plan) => window.setStoryboard(plan)", plan.model_dump())
+    if scene.image_id:
+        page.evaluate("window.drawFrame(0)")
+        page.evaluate("() => document.querySelector('[data-scene-image]').decode()")
     args = [
         "ffmpeg", "-v", "error", "-nostdin", "-y", "-framerate", str(plan.fps),
         "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0", *VIDEO_SETTINGS, str(clip),
@@ -128,12 +138,14 @@ def encode_scene(page, cdp, plan: Storyboard, clip: Path, deadline: float, progr
     return safe
 
 
-def capture_scene_clips(plan: Storyboard, folder: Path, progress) -> SceneClips:
+def capture_scene_clips(plan: Storyboard, folder: Path, progress, images: dict[str, SceneImage] | None = None) -> SceneClips:
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".studio" / "browser"))
     from playwright.sync_api import sync_playwright
 
     CACHE.mkdir(parents=True, exist_ok=True)
     revision = renderer_revision()
+    images = images or {}
+    hashes = {image_id: hashlib.sha256(image.path.read_bytes()).hexdigest() for image_id, image in images.items()}
     deadline = monotonic() + 1800
     processed = rendered = reused = 0
     last_percent = -1
@@ -154,7 +166,7 @@ def capture_scene_clips(plan: Storyboard, folder: Path, progress) -> SceneClips:
         browser = playwright.chromium.launch(executable_path=str(path) if path else None)
         stack.callback(browser.close)
         page = browser.new_page(viewport={"width": plan.width, "height": plan.height})
-        page.route("**/*", serve_bundle)
+        page.route("**/*", lambda route: serve_bundle(route, images))
         page.goto(f"{ORIGIN}/render.html")
         page.wait_for_function("typeof window.drawFrame === 'function'")
         return page, page.context.new_cdp_session(page)
@@ -163,7 +175,7 @@ def capture_scene_clips(plan: Storyboard, folder: Path, progress) -> SceneClips:
         browser = None
         for index, scene in enumerate(plan.scenes):
             local = local_scene(scene)
-            key = scene_key(scene, plan, revision)
+            key = scene_key(scene, plan, revision, hashes.get(scene.image_id))
             clip = CACHE / f"{key}.mp4"
             if clip.is_file():
                 os.utime(clip, None)

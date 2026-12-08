@@ -1,0 +1,351 @@
+[
+ {
+  "id": "rhythmic-kinetic-motion-build",
+  "title": "Rhythmic Kinetic Motion Build",
+  "use_for": [
+   "tech",
+   "music",
+   "product",
+   "education",
+   "business",
+   "ai"
+  ],
+  "mood": [
+   "playful",
+   "energetic",
+   "creative",
+   "focused"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography"
+  ],
+  "camera": "push_in",
+  "transition": "zoom",
+  "pacing": "fast",
+  "palette": "Ink black, cobalt blue, sunflower yellow, warm paper tone",
+  "guidance": "Build visual interest by deconstructing typography into bold geometric elements that assemble into a dynamic composition. Maintain a deliberate setup phase that builds anticipation before accelerating into synchronized action where every movement hits a precise rhythmic beat. Conclude with a decisive snap back into impactful text on the final accent.",
+  "score": 8,
+  "source": {
+   "slug": "adrianduta96-992248",
+   "author": "adrianduta96",
+   "post_url": "https://x.com/adrianduta96/status/2109187815195992248",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Gemini · gemini-3.6-flash"
+  }
+ },
+ {
+  "id": "civic-vigilance-motion-graphic",
+  "title": "Civic Vigilance Motion Graphic",
+  "use_for": [
+   "documentary",
+   "history",
+   "education",
+   "news",
+   "science"
+  ],
+  "mood": [
+   "inspirational",
+   "urgent",
+   "serious",
+   "hopeful"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "auto",
+  "transition": "cut",
+  "pacing": "fast",
+  "palette": "deep navy, gold accent, crisp white",
+  "guidance": "Begin with a bold kinetic‑type title that sets the civic theme, then weave high‑contrast stock photos with slow pans and zooms to illustrate key ideas. Layer simple animated icons and vector shapes to symbolize corruption, capitalism, and public vigilance, syncing visuals to a steady, upbeat rhythm. Keep cuts tight and the pacing brisk, letting each image reinforce the narration before ending with a concise call‑to‑action.",
+  "score": 8,
+  "source": {
+   "slug": "chrisjdimarco-808196",
+   "author": "chrisjdimarco",
+   "post_url": "https://x.com/chrisjdimarco/status/2103606498928808196",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "technical-explainer-video-blueprint",
+  "title": "Technical Explainer Video Blueprint",
+  "use_for": [
+   "tech",
+   "education",
+   "science",
+   "business",
+   "documentary",
+   "self_help"
+  ],
+  "mood": [
+   "informative",
+   "engaging",
+   "clear",
+   "dynamic"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "auto",
+  "transition": "fade",
+  "pacing": "medium",
+  "palette": "cool blues, teal accents, white background",
+  "guidance": "Start with a concise overview using kinetic typography, then transition to a stylized map of the system with smooth pan and zoom moves. Illustrate core processes with simple vector icons and animated flow lines, keeping motion brisk but readable. End with a clear call‑to‑action using bold captions and a fade transition.",
+  "score": 8,
+  "source": {
+   "slug": "deedydas-407965",
+   "author": "deedydas",
+   "post_url": "https://x.com/deedydas/status/2104391577091407965",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "high-end-motion-design-launch-reel",
+  "title": "High‑End Motion‑Design Launch Reel",
+  "use_for": [
+   "business",
+   "tech",
+   "product",
+   "story"
+  ],
+  "mood": [
+   "bold",
+   "cinematic",
+   "energetic",
+   "polished"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "push_in",
+  "transition": "cut",
+  "pacing": "fast",
+  "palette": "deep blues, vibrant reds, sleek neutrals",
+  "guidance": "Begin with a striking visual hook using bold typography timed to the beat. Alternate dynamic pans and subtle zooms over high‑contrast images while motion graphics illustrate key points. Keep the rhythm tight with crisp cuts and smooth fades to sustain energy, and end on a clean typographic call‑to‑action that lingers.",
+  "score": 8,
+  "source": {
+   "slug": "deeprajo1-623150",
+   "author": "deeprajO1",
+   "post_url": "https://x.com/deeprajO1/status/2104490501340623150",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "life-cycle-motion-reel",
+  "title": "Life Cycle Motion Reel",
+  "use_for": [
+   "story",
+   "self_help",
+   "education",
+   "documentary",
+   "history"
+  ],
+  "mood": [
+   "inspirational",
+   "reflective",
+   "dynamic",
+   "hopeful"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "auto",
+  "transition": "fade",
+  "pacing": "fast",
+  "palette": "Warm sunrise oranges fading to cool twilight blues, with subtle pastel accents.",
+  "guidance": "Begin with a simple silhouette of a child that slowly expands and transforms using smooth zooms and pan‑right moves, letting each life stage unfold in a single, flowing shot. Layer kinetic typography to highlight key milestones while the background colors shift through the chosen warm‑to‑cool palette, and use subtle Ken Burns‑style pans to add depth to static illustrations. Keep the rhythm brisk, using quick cuts or fades between phases so the 20‑second loop feels seamless and energetic.",
+  "score": 8,
+  "source": {
+   "slug": "loicrambo-980558",
+   "author": "loicRambo",
+   "post_url": "https://x.com/loicRambo/status/2103428454355980558",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "ai-model-evolution-timeline",
+  "title": "AI Model Evolution Timeline",
+  "use_for": [
+   "tech",
+   "ai",
+   "science",
+   "education",
+   "business"
+  ],
+  "mood": [
+   "exciting",
+   "innovative",
+   "energetic"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "auto",
+  "transition": "cut",
+  "pacing": "fast",
+  "palette": "vibrant blues, neon greens, dark background",
+  "guidance": "Start with a rapid montage of early‑year model icons, using quick zooms and kinetic text to highlight breakthroughs. Apply Ken Burns pans across schematic graphics, syncing bold typography with each capability reveal. Keep cuts snappy and transitions energetic, maintaining a fast rhythm that builds anticipation toward the present state.",
+  "score": 8,
+  "source": {
+   "slug": "nummanali-340931",
+   "author": "nummanali",
+   "post_url": "https://x.com/nummanali/status/2103565570310340931",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "loud-poster-kinetic-motion",
+  "title": "Loud Poster Kinetic Motion",
+  "use_for": [
+   "business",
+   "product",
+   "tech",
+   "ai",
+   "music",
+   "news"
+  ],
+  "mood": [
+   "bold",
+   "energetic",
+   "stylish",
+   "modern"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography"
+  ],
+  "camera": "push_in",
+  "transition": "slide",
+  "pacing": "fast",
+  "palette": "Cobalt blue, ink black, cream, punchy pink, vibrant tangerine",
+  "guidance": "Embrace a bold poster aesthetic with vibrant contrasting colors, heavy condensed typography, and continuous fluid motion. Reveal headlines using masked text rises and maintain a persistent slow camera push on every scene. Incorporate die-cut sticker elements, carousel-style sliding transitions, and energetic framed media popups. Keep the rhythm fast and structured, blending punchy graphics with smooth color-block morphs for maximum impact.",
+  "score": 8,
+  "source": {
+   "slug": "twoclipping-551116",
+   "author": "twoclipping",
+   "post_url": "https://x.com/twoclipping/status/2106101258834551116",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Gemini · gemini-3.6-flash"
+  }
+ },
+ {
+  "id": "science-explainer-framework",
+  "title": "Science Explainer Framework",
+  "use_for": [
+   "science",
+   "education",
+   "documentary",
+   "tech"
+  ],
+  "mood": [
+   "curious",
+   "informative",
+   "engaging",
+   "clear"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "auto",
+  "transition": "fade",
+  "pacing": "medium",
+  "palette": "cool blues, soft greens, white accents",
+  "guidance": "Start with a bold kinetic‑typography hook that visualizes the central question, then alternate between stock photos with subtle Ken‑Burns pans and clean vector illustrations that clarify each key point. Use smooth fade transitions and maintain a steady medium pace, letting motion‑graphics illustrate analogies while the narration remains clear and concise.",
+  "score": 7,
+  "source": {
+   "slug": "cryptoxorz-359201",
+   "author": "Cryptoxorz",
+   "post_url": "https://x.com/Cryptoxorz/status/2106632900049359201",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "dynamic-card-reveal-with-graph-animation",
+  "title": "Dynamic Card Reveal with Graph Animation",
+  "use_for": [
+   "business",
+   "finance",
+   "tech",
+   "education",
+   "science",
+   "news"
+  ],
+  "mood": [
+   "professional",
+   "energetic",
+   "sleek"
+  ],
+  "styles": [
+   "motion_graphics",
+   "kinetic_typography",
+   "cinematic"
+  ],
+  "camera": "push_in",
+  "transition": "fade",
+  "pacing": "medium",
+  "palette": "cool blues and soft whites with a subtle neon glow",
+  "guidance": "Begin with a small, semi‑transparent card that smoothly expands to full size while fading in. Sequentially slide each text line and icon onto the card, letting the background glow emerge as the elements settle. Animate the data line as a drawing path across the card, and add two offset rectangles that glide across to create a light sweep effect. Keep motions crisp and timed to maintain a steady, medium‑pace rhythm.",
+  "score": 7,
+  "source": {
+   "slug": "khlaseek-dsgner-877659",
+   "author": "Khlaseek_dsgner",
+   "post_url": "https://x.com/Khlaseek_dsgner/status/2108167809997877659",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Groq · openai/gpt-oss-120b"
+  }
+ },
+ {
+  "id": "warm-paper-origami-narrative",
+  "title": "Warm Paper Origami Narrative",
+  "use_for": [
+   "history",
+   "tech",
+   "ai",
+   "science",
+   "story",
+   "education"
+  ],
+  "mood": [
+   "whimsical",
+   "poetic",
+   "warm",
+   "inspiring"
+  ],
+  "styles": [
+   "whiteboard",
+   "motion_graphics",
+   "cinematic"
+  ],
+  "camera": "push_in",
+  "transition": "zoom",
+  "pacing": "medium",
+  "palette": "warm kraft paper tan, charcoal black, muted crimson, soft gold",
+  "guidance": "Combine paper-fold textures with handcrafted line doodles to tell a visually universal story with minimal onscreen text. Rely on smooth zoom morphing and folding transitions to show progression and evolution across eras. Keep camera motions focused on intimate push-ins that highlight unfolding elements. Maintain a warm, gentle lighting ambiance throughout the visual sequence.",
+  "score": 7,
+  "source": {
+   "slug": "songkeys-384673",
+   "author": "songkeys",
+   "post_url": "https://x.com/songkeys/status/2102743212922384673",
+   "licence": "MIT (awesome-opus5-5-videos)",
+   "reviewed_by": "Gemini · gemini-3.6-flash"
+  }
+ }
+]

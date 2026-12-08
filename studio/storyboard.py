@@ -18,9 +18,17 @@ Prop = Literal[
     "brain", "book", "target", "plant", "battery", "reward", "cloud", "gear",
 ]
 Action = Literal["auto", "scroll", "climb", "connect", "compare", "organize", "countdown", "spotlight"]
-Style = Literal["stickman", "whiteboard", "motion_graphics", "kinetic_typography"]
-Planner = Literal["rules", "ollama", "provider"]
+Style = Literal["stickman", "whiteboard", "motion_graphics", "kinetic_typography", "cinematic"]
+CaptionLook = Literal["clean", "karaoke", "pop", "boxed", "one_word", "off"]
+ImageId = Annotated[str, StringConstraints(pattern=r"^(?:blue-marble|[a-f0-9]{64})$")]
+Planner = Literal["rules", "ollama", "provider", "auto"]
 ModelTier = Literal["quality", "fast"]
+Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+Camera = Literal["auto", "push_in", "pull_out", "pan_left", "pan_right", "static"]
+Transition = Literal["auto", "cut", "fade", "slide", "zoom", "flash"]
+Headline = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+CAMERA_CYCLE: tuple[Camera, ...] = ("push_in", "pan_right", "pull_out", "pan_left")
+TRANSITION_CYCLE: tuple[Transition, ...] = ("cut", "fade", "cut", "slide", "cut", "zoom")
 ProviderId = Annotated[str, StringConstraints(pattern=r"^(?:local-ollama|[a-f0-9]{32})$")]
 
 
@@ -38,6 +46,15 @@ class PresetRequest(StrictModel):
         return self
 
 
+class SceneDirective(StrictModel):
+    """Per-scene instructions from a prompt script. Empty values leave the choice to the director."""
+    visual: str = Field(default="", max_length=300)
+    camera: Camera = "auto"
+    transition: Transition = "auto"
+    headline: Headline = ""
+    queries: list[Query] = Field(default_factory=list, max_length=4)
+
+
 class VideoRequest(PresetRequest):
     script: str = Field(min_length=1, max_length=MAX_SCRIPT_CHARS)
     aspect: Literal["16:9", "9:16"] = "16:9"
@@ -45,6 +62,10 @@ class VideoRequest(PresetRequest):
     planner: Planner = "rules"
     model_tier: ModelTier = "quality"
     provider_id: ProviderId | None = None
+    private: bool = False
+    caption_look: CaptionLook = "clean"
+    directives: list[SceneDirective] | None = Field(default=None, max_length=2_000)
+    direction: str | None = Field(default=None, max_length=1_200)
 
     @field_validator("script")
     @classmethod
@@ -53,11 +74,23 @@ class VideoRequest(PresetRequest):
             raise ValueError("Enter a script before generating a storyboard.")
         return value.replace("\r\n", "\n").replace("\r", "\n")
 
+    @model_validator(mode="after")
+    def check_directives(self):
+        if self.directives is not None and len(self.directives) != len(script_groups(self.script)):
+            raise ValueError("Scene instructions no longer match the script. Apply the prompt script again.")
+        return self
+
+    def hints(self) -> tuple[str, ...] | None:
+        if not self.directives or not any(item.visual for item in self.directives):
+            return None
+        return tuple(item.visual for item in self.directives)
+
 
 class Caption(StrictModel):
     text: str
     start: int
     end: int
+    word_starts: list[int] | None = None
 
 
 class Visual(StrictModel):
@@ -66,6 +99,10 @@ class Visual(StrictModel):
     prop: Prop = "default"
     secondary: Prop = "default"
     action: Action = "auto"
+    queries: list[Query] = Field(default_factory=list, max_length=4)
+    camera: Camera = "auto"
+    transition: Transition = "auto"
+    headline: Headline = ""
 
 
 class Metric(StrictModel):
@@ -83,6 +120,7 @@ class Scene(Visual):
     end: int
     captions: list[Caption]
     metric: Metric | None = None
+    image_id: ImageId | None = None
 
 
 class DirectorProvider(StrictModel):
@@ -97,6 +135,7 @@ class Storyboard(StrictModel):
     height: int
     fps: int
     style: Style = "stickman"
+    caption_look: CaptionLook = "clean"
     prompt_preset: str | None = None
     duration_in_frames: int
     timing: Literal["estimated", "audio_duration", "narration_phrases", "narration_aligned"]
@@ -110,6 +149,7 @@ class Storyboard(StrictModel):
 class ReviewedScene(StrictModel):
     narration: str = Field(min_length=1, max_length=MAX_SCRIPT_CHARS)
     visual: Visual
+    image_id: ImageId | None = None
 
 
 class ReviewedStoryboard(StrictModel):
@@ -160,6 +200,27 @@ def caption_chunks(words: list[str]) -> list[list[str]]:
         return []
     size = ceil(len(words) / count)
     return [words[offset : offset + size] for offset in range(0, len(words), size)]
+
+
+STOPWORDS = frozenset("""a about above after again all also am an and any are as at be because been before being below between both but by
+can could did do does doing down during each few for from further had has have having he her here hers him his how i if in into is it its
+just me more most my no nor not now of off on once only or other our out over own same she should so some such than that the their them
+then there these they this those through to too under until up very was we were what when where which while who whom why will with you your
+instead set one small whole quick every""".split())
+
+
+def fallback_queries(text: str) -> list[str]:
+    """Plain-language stock-search phrases from the narration when no AI supplied any."""
+    words = [word for word in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", text) if word.lower() not in STOPWORDS]
+    seen, picked = set(), []
+    for word in words:
+        key = word.lower()
+        if key not in seen:
+            seen.add(key)
+            picked.append(key)
+    queries = [" ".join(picked[:2])] if len(picked) >= 2 else []
+    queries += picked[:3]
+    return list(dict.fromkeys(query for query in queries if len(query) >= 2))[:3]
 
 
 def fallback_visual(text: str, index: int) -> Visual:
@@ -215,6 +276,36 @@ def preset_visual(text: str, index: int, preset_id: str | None) -> Visual:
     return visual
 
 
+def apply_directive(visual: Visual, directive: SceneDirective | None) -> Visual:
+    """User instructions win over the director's choices; empty instructions change nothing."""
+    if directive is None:
+        return visual
+    updates: dict = {}
+    if directive.camera != "auto":
+        updates["camera"] = directive.camera
+    if directive.transition != "auto":
+        updates["transition"] = directive.transition
+    if directive.headline:
+        updates["headline"] = directive.headline
+    queries = list(directive.queries)
+    if not queries and directive.visual.strip():
+        lead = " ".join(directive.visual.split()[:8])[:60].strip()
+        queries = list(dict.fromkeys(([lead] if len(lead) >= 2 else []) + fallback_queries(directive.visual)))[:3]
+    if queries:
+        updates["queries"] = queries
+    return visual.model_copy(update=updates) if updates else visual
+
+
+def resolve_camera(visual: Visual, index: int) -> Camera:
+    return visual.camera if visual.camera != "auto" else CAMERA_CYCLE[index % len(CAMERA_CYCLE)]
+
+
+def resolve_transition(visual: Visual, index: int) -> Transition:
+    if visual.transition != "auto":
+        return visual.transition
+    return "fade" if index == 0 else TRANSITION_CYCLE[index % len(TRANSITION_CYCLE)]
+
+
 def resolve_action(visual: Visual) -> Action:
     if visual.action != "auto":
         return visual.action
@@ -253,13 +344,16 @@ def make_storyboard(
     audio_seconds: float | None = None,
     *,
     caption_ends: Sequence[int] | None = None,
+    word_starts: Sequence[int | None] | None = None,
     visuals: Sequence[Visual] | None = None,
+    images: Sequence[str | None] | None = None,
     planner_note: str | None = None,
     director_model: str | None = None,
     director_provider: DirectorProvider | None = None,
     narration_aligned: bool = False,
     planner_mode: Planner | None = None,
     target_seconds: float | None = None,
+    apply_directives: bool = True,
 ) -> Storyboard:
     groups = script_groups(request.script)
     word_count = sum(map(len, groups))
@@ -269,6 +363,10 @@ def make_storyboard(
         raise ValueError("The narration is too short to allocate caption timing for this script.")
     if visuals is not None and len(visuals) != len(groups):
         raise ValueError("Visual choices must cover every scene.")
+    if images is not None and len(images) != len(groups):
+        raise ValueError("Image choices must cover every scene.")
+    if word_starts is not None and len(word_starts) != word_count:
+        raise ValueError("Word timings must match the source script.")
     if caption_ends is not None:
         expected = sum(len(caption_chunks(words)) for words in groups)
         if len(caption_ends) != expected or any(
@@ -288,17 +386,29 @@ def make_storyboard(
     for index, words in enumerate(groups):
         narration = " ".join(words)
         visual = visuals[index] if visuals is not None else preset_visual(narration, index, request.prompt_preset)
+        if apply_directives and request.directives:
+            visual = apply_directive(visual, request.directives[index])
+        if not visual.queries:
+            visual = visual.model_copy(update={"queries": fallback_queries(narration)})
+        visual = visual.model_copy(update={"camera": resolve_camera(visual, index), "transition": resolve_transition(visual, index)})
         start = end
         captions = []
         for chunk in caption_chunks(words):
             caption_start = end
+            first_word = words_read
             words_read += len(chunk)
             end = next(timed_ends) if caption_ends is not None else round(duration * words_read / word_count)
-            captions.append(Caption(text=" ".join(chunk), start=caption_start, end=end))
+            candidates = word_starts[first_word:words_read] if word_starts is not None else ()
+            aligned = [frame for frame in candidates if frame is not None and caption_start <= frame < end]
+            precise = aligned if len(aligned) == len(chunk) and all(a < b for a, b in zip(aligned, aligned[1:])) else None
+            captions.append(Caption(text=" ".join(chunk), start=caption_start, end=end, word_starts=precise))
         scenes.append(Scene(
             id=f"scene-{index + 1}", narration=narration, **visual.model_dump(exclude={"action"}), action=resolve_action(visual),
             start=start, end=end, captions=captions,
             metric=comparison_metric(narration) if request.style == "motion_graphics" else None,
+            image_id=images[index] if images is not None else (
+                "blue-marble" if request.style == "cinematic" and re.search(r"\b(?:planet earth|apollo 17|blue marble)\b", narration, re.I) else None
+            ),
         ))
     width, height = SIZES[request.aspect]
     if request.resolution == "1080p":
@@ -308,7 +418,7 @@ def make_storyboard(
         timing = "narration_aligned"
     return Storyboard(
         script=request.script, aspect=request.aspect, width=width, height=height, fps=FPS, style=request.style,
-        prompt_preset=request.prompt_preset,
+        prompt_preset=request.prompt_preset, caption_look=request.caption_look,
         duration_in_frames=duration, timing=timing, scenes=scenes,
         planner=planner_mode or ("ollama" if visuals is not None else "rules"),
         director_model=director_model, director_provider=director_provider, planner_note=planner_note,
