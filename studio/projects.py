@@ -43,7 +43,7 @@ class DraftPlan(Storyboard):
 
 
 class Draft(StrictModel):
-    script: str = Field(default="", max_length=MAX_SCRIPT_CHARS)
+    script: str = Field(default="", max_length=40_000)
     brief: str = Field(default="", max_length=8_000)
     aspect: Literal["16:9", "9:16"] = "16:9"
     resolution: Literal["720p", "1080p"] = "720p"

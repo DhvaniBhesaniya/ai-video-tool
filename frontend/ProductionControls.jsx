@@ -12,7 +12,7 @@ const props = {
 };
 
 export const sceneVisual = ({template, motion, prop, secondary, action, queries = [], camera = 'auto', transition = 'auto',
-  headline = ''}) => ({template, motion, prop, secondary, action, queries, camera, transition, headline});
+  headline = '', beat = null}) => ({template, motion, prop, secondary, action, queries, camera, transition, headline, beat});
 
 function Choice({label, value, options, onChange, disabled}) {
   return <label>{label}
@@ -36,11 +36,13 @@ export function SceneControls({plan, selected, selectScene, updateScene, regener
     </label>
     <p className="muted note">{scene.narration}</p>
     <div className="settings">
-      {!kinetic && <Choice label="Layout" value={scene.action} options={layouts} disabled={blocked}
+      {!kinetic && <Choice label="Layout" value={scene.action} options={{
+        ...layouts, narration: 'Narration text', ...(scene.beat ? {story: 'Story animation'} : {}),
+      }} disabled={blocked}
         onChange={(action) => updateScene(scene.id, {action})} />}
       <Choice label="Animation" value={scene.motion} options={motions} disabled={blocked}
         onChange={(motion) => updateScene(scene.id, {motion})} />
-      {!kinetic && <>
+      {!kinetic && !['story', 'narration'].includes(scene.action) && <>
         <Choice label="Main prop" value={scene.prop} options={props} disabled={blocked}
           onChange={(prop) => updateScene(scene.id, {prop})} />
         <Choice label="Second prop" value={scene.secondary} options={props} disabled={blocked}

@@ -1,8 +1,25 @@
 # Prompt Script guide
 
-Paste a prompt script into the **Script** box and press **Update storyboard** (or **Apply prompt script**). The studio reads the
-settings, keeps only the `NARRATION` as spoken words, and uses everything else to direct the scenes. A plain script with no
-settings or headings still works exactly as before.
+Paste a production prompt into the **Script** box and click **Update storyboard** or **Export MP4**. The studio uses the quoted
+dialogue or `NARRATION` lines for speech and captions. The brief supplies the visuals, audio settings, and timing. You can also
+paste a plain narration script.
+
+## Markdown production brief
+
+Label each scene and give it a consecutive time range when you need exact editorial timing. Use quoted dialogue or a `Voiceover:`
+line within each scene. The studio keeps each authored scene together even when its narration has several sentences.
+
+```text
+**Title: A Little Tree** **Visual Style:** Whiteboard with green leaves and warm yellow sunlight.
+**Scene 1 (0–5 seconds)** "The little tree reached toward the sun."
+**Scene 2 (5–12 seconds)** "It rested under the rain. Its roots began to grow."
+Final on-screen text: **Grow at your own pace.**
+**Audio Direction:** Warm narration, gentle piano and light rainfall.
+**Video Format:** Vertical 9:16, 1080 × 1920, with subtitles.
+```
+
+After updating the storyboard, click **Play with audio** to hear the narration, music, and scene effects against the timed
+animation. **Play silently** runs the storyboard animation immediately.
 
 ## Full example
 
@@ -14,8 +31,8 @@ resolution: 1080p          # 720p | 1080p
 style: cinematic           # cinematic | motion graphics | whiteboard | kinetic | stickman
 captions: karaoke          # clean | karaoke | pop | boxed | one_word | off
 voice: kokoro/michael      # kokoro | kokoro/michael | kokoro/emma | windows | none
-music: calm                # calm | upbeat | wonder | none
-length: 1:30               # 45s | 2 min | 6:00 (information only for now)
+music: calm                # calm | upbeat | wonder | piano | none
+length: 1:30               # Sets the audio length for untimed scripts between 60 and 300 seconds
 direction: auto            # auto | a card id from the Visuals tab | your own words
 mood: dark, slow, tense
 palette: desaturated teal and amber
@@ -48,8 +65,8 @@ TRANSITION: cut
 | `SEARCH:` | Exact stock-photo searches, separated by `;`. | Up to 4. |
 
 Anything you leave out is chosen by the director. Lines like `SFX:` are accepted and ignored for now.
-A scene with several sentences is split into caption groups; they share the scene's visual and camera, and only the first
-group gets the transition and headline.
+The front-matter format can split narration into multiple shots at sentence boundaries. Those shots share the visual notes and
+camera. The first shot gets the transition and headline.
 
 ## Creative direction
 

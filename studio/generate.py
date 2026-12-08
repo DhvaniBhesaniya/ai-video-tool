@@ -7,7 +7,7 @@ Two engines, both optional:
 * **Local stable-diffusion.cpp** (offline, slow on CPU): needs SD_CPP_EXE and SD_MODEL in `.env`.
 
 Every image is cropped to the video's aspect ratio and upscaled with FFmpeg to a 2560-pixel long side, then saved through
-`images.save_image` with a provenance record: engine, model, licence, commercial flag, prompt, seed and settings.
+`images.save_image` with a provenance record: engine, model, licence, commercial flag, prompt, settings and seed where supported.
 The prompt is built from scene data and sent as plain text; nothing the model returns is executed.
 """
 import base64
@@ -135,7 +135,7 @@ def cloudflare_generate(prompt: str, negative: str, aspect: str, seed: int, mode
     if not re.fullmatch(r"[0-9a-f]{32}", account or ""):
         raise AssetError("CLOUDFLARE_ACCOUNT_ID should be the 32-character account id from the Cloudflare dashboard.")
     if model.key == "flux-1-schnell":
-        payload = {"prompt": prompt[:2048], "steps": 8, "seed": seed}
+        payload = {"prompt": prompt[:2048], "steps": 8}
         settings = {"steps": 8}
     else:
         width, height = (1344, 768) if aspect != "9:16" else (768, 1344)
@@ -242,9 +242,11 @@ def generate_still(video: Path, subject: str, *, aspect: str = "16:9", style: st
         "licence": model.licence, "licence_url": model.licence_url, "commercial_ok": model.commercial_ok,
         "attribution": f"AI-generated image ({model.name})", "query": subject[:80], "width": size[0], "height": size[1],
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "generated": True,
-        "model": model.model_id, "prompt": prompt, "negative_prompt": negative, "seed": seed, "settings": settings,
+        "model": model.model_id, "prompt": prompt, "negative_prompt": negative, "settings": settings,
         "upscaled": "ffmpeg lanczos crop-and-scale",
     }
+    if model.key != "flux-1-schnell":
+        provenance["seed"] = seed
     title = re.sub(r"[^\w\s-]", "", subject)[:60].strip() or "Generated image"
     try:
         return save_image(video, f"AI · {title}.jpg", BytesIO(fitted), provenance=provenance)

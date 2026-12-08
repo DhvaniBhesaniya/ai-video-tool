@@ -36,6 +36,27 @@ TRANSITION: flash
 
 
 class PromptScriptTests(unittest.TestCase):
+    def test_markdown_brief_preserves_authored_scenes_and_spoken_lines(self):
+        pasted = (
+            '**Title: A Little Tree** **Duration:** 12 seconds **Visual Style:** Minimalist whiteboard. '
+            '**Creative Direction:** Growth and patience. **Scene 1 (0–5 seconds)** '
+            '"A little tree was impatient. It wanted to grow." **Visual:** A sapling reaches upward. '
+            '**Scene 2 (5–12 seconds)** "It listened to the rain. Then it rested." '
+            'Final on-screen text: **Grow at your own pace.** '
+            '**Audio Direction:** Warm narration, piano and light rainfall. '
+            '**Video Format:** Vertical 1080 × 1920 with synchronized subtitles.'
+        )
+        parsed = prompt_script.parse(pasted)
+        self.assertEqual(parsed.script, "A little tree was impatient. It wanted to grow.\n\nIt listened to the rain. Then it rested.")
+        self.assertEqual([item.end_seconds for item in parsed.directives], [5, 12])
+        self.assertEqual(parsed.directives[0].visual, "A sapling reaches upward.")
+        self.assertEqual(parsed.directives[-1].headline, "Grow at your own pace.")
+        self.assertEqual((parsed.settings["voice"], parsed.settings["music"], parsed.settings["sound_effects"]), ("kokoro", "piano", True))
+        plan = create_storyboard(VideoRequest(script=parsed.script, directives=parsed.directives, style=parsed.settings["style"],
+                                              aspect=parsed.settings["aspect"], resolution=parsed.settings["resolution"]))
+        self.assertEqual((plan.width, plan.height, plan.duration_in_frames), (1080, 1920, 288))
+        self.assertEqual([scene.end for scene in plan.scenes], [120, 288])
+
     def test_full_prompt_script_is_parsed_into_settings_narration_and_directives(self):
         parsed = prompt_script.parse(PROMPT)
         self.assertTrue(parsed.is_prompt_script)

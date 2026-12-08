@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import subprocess
@@ -22,7 +23,7 @@ from .director import SceneRevision, create_storyboard, director_options, regene
 from .images import save_image, scene_images
 from .projects import DraftUpdate, LegacyImport, MAX_AUDIO_BYTES, NamedItem, NewVideo, RecordingId, Workspace, now, render_summary
 from .prompt_library import get_reference, search_references, studio_presets
-from .render import JOBS, OUTPUTS, ROOT, available_tools, render, update_job, write_json
+from .render import JOBS, OUTPUTS, ROOT, available_tools, render, render_audio_preview, update_job, write_json
 from .storyboard import CaptionLook, ImageId, ProviderId, Query as SearchPhrase, ReviewedStoryboard, StrictModel, Storyboard, VideoRequest, Visual
 
 log = logging.getLogger(__name__)
@@ -286,6 +287,37 @@ def read_prompt_script(request: PromptScriptText):
     return prompt_script.parse(request.text).public()
 
 
+class PreviewAudio(StrictModel):
+    video: VideoRequest
+    reviewed: ReviewedStoryboard
+    voice: Voice
+    music: Music
+    sound_effects: bool
+    edit: AudioEdit
+    recording_id: RecordingId | None = None
+
+
+@app.post(video_route + "/audio-preview")
+def preview_audio(project_id: UUID, video_id: UUID, request: PreviewAudio):
+    with workspace.lock:
+        folder = workspace.video(project_id, video_id)
+        recording = workspace.recording(folder, request.recording_id) if request.recording_id else None
+    if recording is None and request.voice != "none" and not voice_options()[request.voice]:
+        raise HTTPException(503, "The selected narrator is unavailable. Choose another voice in Audio.")
+    if not render_slot.acquire(blocking=False):
+        raise HTTPException(409, "The studio is preparing audio or exporting a video. Try again once it finishes.")
+    try:
+        request.reviewed.for_request(request.video)
+        plan, waveform = render_audio_preview(
+            request.video, request.reviewed, recording, request.voice, request.music, request.sound_effects, request.edit,
+        )
+        return {"plan": plan, "audio": base64.b64encode(waveform).decode("ascii")}
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        render_slot.release()
+
+
 @app.get("/api/directions")
 def list_directions():
     return {"cards": directions.listing()}
@@ -413,11 +445,14 @@ def start_job(
     prompt_preset: Annotated[str | None, Form(max_length=60)] = None,
     caption_look: Annotated[CaptionLook, Form()] = "clean",
     private: Annotated[bool, Form()] = False,
+    directives: Annotated[str | None, Form(max_length=600_000)] = None,
+    direction: Annotated[str | None, Form(max_length=1_200)] = None,
 ):
     try:
         request = VideoRequest(script=script, aspect=aspect, resolution=resolution, planner=planner, style=style,
                                model_tier=model_tier, provider_id=provider_id, prompt_preset=prompt_preset, caption_look=caption_look,
-                               private=private)
+                               private=private, directives=json.loads(directives) if directives is not None else None,
+                               direction=direction)
         edit = AudioEdit.model_validate_json(audio_edit) if audio_edit is not None else AudioEdit()
         reviewed = ReviewedStoryboard.model_validate_json(reviewed_storyboard) if reviewed_storyboard is not None else None
         if reviewed:

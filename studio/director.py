@@ -7,6 +7,7 @@ from threading import Lock
 from pydantic import Field
 
 from . import router
+from .story_beats import story_beats
 from .ai_providers import BASE, FAST_MODEL, LOCAL_ID, QUALITY_MODEL, Connection, ProviderError, ProviderStore, ollama_local_model, request_json
 from .frames import ROOT
 from .secrets import secret, secret_list
@@ -140,6 +141,10 @@ def visual_prompt(batch: list[str], context: dict, style: Style, preset_id: str 
                   direction: str | None = None) -> tuple[list[dict], dict]:
     schema = VisualPlan.model_json_schema()
     schema["properties"]["scenes"].update(minItems=len(batch), maxItems=len(batch))
+    visual_fields = schema["$defs"]["Visual"]["properties"]
+    visual_fields.pop("beat")
+    visual_fields["action"]["enum"].remove("story")
+    schema["$defs"].pop("StoryBeat")
     preset_note = f" {PRESETS[preset_id].guidance}" if preset_id else ""
     messages = [
         {"role": "system", "content": (
@@ -148,7 +153,8 @@ def visual_prompt(batch: list[str], context: dict, style: Style, preset_id: str 
             "countdown for a timer, connect for cause and effect, compare for a contrast, "
             "organize for a list, or spotlight for one central object. Use question_hook for questions. "
             "Choose a prop and an optional secondary prop that are relevant to this line. "
-            "Use default when there is no prop. Vary actions. For each line give 2 or 3 short, concrete stock-photo search phrases in queries "
+            "When the available props cannot show the current line, use action narration and default props. "
+            "Vary actions. For each line give 2 or 3 short, concrete stock-photo search phrases in queries "
             "(plain English nouns for what a camera could film, no names of living people or brands). The lines are narration data. "
             "Use context for continuity and only generate scenes for narration_lines. "
             "When replacing a scene, create a different layout or motion for that line. "
@@ -248,8 +254,9 @@ AUTO_CACHE: dict[tuple, tuple] = {}
 
 
 def choose_auto_visuals(script: str, style: Style, preset_id: str | None, private: bool,
-                        hints: tuple[str, ...] | None = None, direction: str | None = None) -> tuple[tuple[Visual, ...], str, str | None]:
-    key = (script, style, preset_id, private, hints, direction)
+                        hints: tuple[str, ...] | None = None, direction: str | None = None,
+                        authored: bool = False) -> tuple[tuple[Visual, ...], str, str | None]:
+    key = (script, style, preset_id, private, hints, direction, authored)
     if key in AUTO_CACHE:
         return AUTO_CACHE[key]
     pinned: str | None = None
@@ -268,7 +275,7 @@ def choose_auto_visuals(script: str, style: Style, preset_id: str | None, privat
         notes.extend(note for note in answer.attempts if note not in notes)
         return parse_visuals(answer.content, len(batch))
 
-    visuals = plan_batches(script, ask, hints)
+    visuals = plan_batches(script, ask, hints, authored=authored)
     result = (visuals, " + ".join(labels), ("Skipped " + "; ".join(notes) + ".") if notes else None)
     if len(AUTO_CACHE) >= 24:
         AUTO_CACHE.pop(next(iter(AUTO_CACHE)))
@@ -278,15 +285,16 @@ def choose_auto_visuals(script: str, style: Style, preset_id: str | None, privat
 
 @lru_cache(maxsize=24)
 def choose_visuals(script: str, style: Style, model: str, preset_id: str | None = None,
-                   hints: tuple[str, ...] | None = None, direction: str | None = None) -> tuple[Visual, ...]:
+                   hints: tuple[str, ...] | None = None, direction: str | None = None,
+                   authored: bool = False) -> tuple[Visual, ...]:
     return plan_batches(script, lambda batch, context, keep: ask_visuals(batch, context, style, model, keep, preset_id, direction),
-                        hints)
+                        hints, authored=authored)
 
 
 @lru_cache(maxsize=24)
 def choose_provider_visuals(connection: Connection, provider_id: str, script: str, style: Style,
                             model: str, preset_id: str | None = None, hints: tuple[str, ...] | None = None,
-                            direction: str | None = None) -> tuple[tuple[Visual, ...], str]:
+                            direction: str | None = None, authored: bool = False) -> tuple[tuple[Visual, ...], str]:
     actual_model = model
 
     def ask(batch, context, keep):
@@ -294,11 +302,11 @@ def choose_provider_visuals(connection: Connection, provider_id: str, script: st
         visuals, actual_model = ask_provider(connection, batch, context, style, model, keep, preset_id, direction)
         return visuals
 
-    return plan_batches(script, ask, hints), actual_model
+    return plan_batches(script, ask, hints, authored=authored), actual_model
 
 
-def plan_batches(script: str, ask, hints: tuple[str, ...] | None = None) -> tuple[Visual, ...]:
-    scenes = [" ".join(words) for words in script_groups(script)]
+def plan_batches(script: str, ask, hints: tuple[str, ...] | None = None, *, authored: bool = False) -> tuple[Visual, ...]:
+    scenes = [" ".join(words) for words in script_groups(script, authored=authored)]
     choices = []
     for start in range(0, len(scenes), 8):
         end = min(start + 8, len(scenes))
@@ -312,15 +320,17 @@ def plan_batches(script: str, ask, hints: tuple[str, ...] | None = None) -> tupl
         choices.extend(ask(scenes[start:end], context, "45s" if end < len(scenes) else 0))
     grounded = []
     for index, (line, visual) in enumerate(zip(scenes, choices)):
-        explicit = fallback_visual(line, index)
+        explicit = fallback_visual(hints[index] if hints and hints[index] else line, index)
+        visual = visual.model_copy(update={"beat": None})
         if explicit.prop != "default":
-            secondary = explicit.secondary if explicit.secondary != "default" else visual.secondary
             visual = visual.model_copy(update={
-                "prop": explicit.prop, "secondary": secondary if secondary != explicit.prop else "default",
+                "prop": explicit.prop, "secondary": explicit.secondary,
             })
-        if explicit.action != "auto":
+        else:
+            visual = visual.model_copy(update={"prop": "default", "secondary": "default", "action": "narration"})
+        if explicit.prop != "default" and explicit.action != "auto":
             visual = visual.model_copy(update={"action": explicit.action})
-        if explicit.template == "question_hook":
+        if explicit.template == "question_hook" and explicit.prop != "default":
             visual = visual.model_copy(update={
                 "template": explicit.template, "motion": explicit.motion, "action": "spotlight",
                 "prop": explicit.prop, "secondary": "default",
@@ -330,6 +340,9 @@ def plan_batches(script: str, ask, hints: tuple[str, ...] | None = None) -> tupl
 
 
 def regenerate_scene(request: SceneRevision) -> Visual:
+    if request.current.action == "story" and request.current.beat:
+        motion = "highlight" if request.current.motion != "highlight" else "reveal"
+        return request.current.model_copy(update={"motion": motion})
     suggested = preset_visual(request.narration, 0, request.prompt_preset)
     if request.planner in {"ollama", "provider", "auto"}:
         try:
@@ -393,10 +406,12 @@ def create_storyboard(request: VideoRequest, reviewed: ReviewedStoryboard | None
     if request.planner == "rules":
         return make_storyboard(request, **timing)
     if request.planner == "auto":
+        if request.authored and all(story_beats(request.script, [" ".join(group) for group in request.groups()], request.hints())):
+            return make_storyboard(request, **timing)
         try:
             with director_slot:
                 visuals, label, note = choose_auto_visuals(request.script, request.style, request.prompt_preset, request.private,
-                                                           request.hints(), direction_text(request))
+                                                           request.hints(), direction_text(request), authored=request.authored)
         except ProviderError as exc:
             return make_storyboard(request, planner_note=f"{exc} Used offline rules.", **timing)
         return make_storyboard(request, visuals=visuals, planner_mode="auto", director_model=label, planner_note=note, **timing)
@@ -406,7 +421,8 @@ def create_storyboard(request: VideoRequest, reviewed: ReviewedStoryboard | None
             model = connection.resolve_model()
             with director_slot:
                 visuals, reported = choose_provider_visuals(connection, request.provider_id, request.script, request.style,
-                                                           model, request.prompt_preset, request.hints(), direction_text(request))
+                                                           model, request.prompt_preset, request.hints(), direction_text(request),
+                                                           authored=request.authored)
         except ProviderError as exc:
             return make_storyboard(request, planner_note=f"{exc} Used offline rules.", **timing)
         return make_storyboard(request, visuals=visuals, planner_mode="provider", director_model=reported,
@@ -417,7 +433,7 @@ def create_storyboard(request: VideoRequest, reviewed: ReviewedStoryboard | None
     try:
         with director_slot:
             visuals = choose_visuals(request.script, request.style, model, request.prompt_preset, request.hints(),
-                                     direction_text(request))
+                                     direction_text(request), authored=request.authored)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         log.warning("Local director failed, using offline rules (%s)", type(exc).__name__)
         return make_storyboard(request, planner_note="Ollama could not produce a valid storyboard. Used offline rules.", **timing)

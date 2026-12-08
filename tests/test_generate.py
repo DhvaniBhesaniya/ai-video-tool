@@ -72,12 +72,13 @@ class GenerateTests(unittest.TestCase):
             image = generate.generate_still(self.root / "video", "foggy platform", aspect="16:9", seed=7)
         url, payload = sent[0]
         self.assertTrue(url.endswith("/ai/run/@cf/black-forest-labs/flux-1-schnell"))
-        self.assertEqual((payload["seed"], payload["steps"]), (7, 8))
+        self.assertEqual(payload["steps"], 8)
+        self.assertNotIn("seed", payload)
         stored = scene_images(self.root / "video")[image.id]
         self.assertEqual((stored.provenance["width"], stored.provenance["height"]), (2560, 1440))
         self.assertEqual(stored.provenance["provider"], "generated:cloudflare")
         self.assertEqual((stored.provenance["licence"], stored.provenance["commercial_ok"]), ("Apache-2.0", True))
-        self.assertEqual(stored.provenance["seed"], 7)
+        self.assertNotIn("seed", stored.provenance)
 
     def test_sdxl_binary_image_and_portrait_size(self):
         self.keys["CLOUDFLARE_IMAGE_MODEL"] = "sdxl-lightning"
@@ -91,6 +92,8 @@ class GenerateTests(unittest.TestCase):
         with patch.object(assets.http, "open", side_effect=fake_open):
             image = generate.generate_still(self.root / "video", "lighthouse in a storm", aspect="9:16", seed=3)
         self.assertEqual((sent[0]["width"], sent[0]["height"], sent[0]["num_steps"]), (768, 1344, 8))
+        self.assertEqual(sent[0]["seed"], 3)
+        self.assertEqual(image.provenance["seed"], 3)
         self.assertEqual((image.provenance["width"], image.provenance["height"]), (1440, 2560))
 
     def test_cloudflare_quota_error_is_explained(self):

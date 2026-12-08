@@ -2,6 +2,8 @@ import React from 'react';
 import {KineticType} from './KineticType.jsx';
 import {MotionGraphics} from './MotionGraphics.jsx';
 import {SceneArt, sceneAction} from './SceneArt.jsx';
+import {StoryAnimation} from './StoryAnimation.jsx';
+import {TreeAnimation} from './TreeAnimation.jsx';
 import {Captions} from './Captions.jsx';
 
 const templateNames = {
@@ -11,11 +13,18 @@ const templateNames = {
 
 const actionNames = {
   scroll: 'Scrolling', climb: 'Climb', connect: 'Diagram', compare: 'Comparison',
-  organize: 'Checklist', countdown: 'Timer',
+  organize: 'Checklist', countdown: 'Timer', narration: 'Narration',
 };
 
 export function sceneLabel(scene, style) {
   if (style === 'kinetic_typography') return scene.narration.split(/\s+/).slice(0, 3).join(' ');
+  if (scene.action === 'story' && scene.beat) return {
+    payday: 'Payday', empty_wallet: 'Empty wallet', introduce: 'Character', bills: 'Bills',
+    spending: 'Purchases', save_first: 'Save first', budget_split: 'Budget', savings_growth: 'Savings',
+    train: 'Train', station: 'Station', crossing: 'Crossing',
+    tree_forest: 'Little tree', tree_stretch: 'Reaching up', tree_roots: 'The roots', tree_mentor: 'Old tree',
+    tree_rest: 'Rain and sun', tree_growth: 'New growth', tree_reflection: 'At your own pace',
+  }[scene.beat.kind];
   if (scene.metric) return 'Data comparison';
   return actionNames[sceneAction(scene)] ?? templateNames[scene.template];
 }
@@ -87,6 +96,10 @@ export function Video({plan, frame, imageUrl = (id) => `/stills/${id}`}) {
   const kinetic = style === 'kinetic_typography';
   const motionGraphics = style === 'motion_graphics' || style === 'cinematic';
   const photo = Boolean(scene.image_id);
+  const action = sceneAction(scene);
+  const story = !kinetic && !photo && action === 'story' && scene.beat;
+  const tree = story && scene.beat.kind.startsWith('tree_');
+  const animatedText = kinetic || (!photo && action === 'narration' && !scene.metric);
   const blueMarble = scene.image_id === 'blue-marble';
   const [background, gradient] = formats[style];
   const entry = transitionIn(scene.transition, localFrame);
@@ -94,7 +107,8 @@ export function Video({plan, frame, imageUrl = (id) => `/stills/${id}`}) {
 
   return <div data-style={style} style={{
     position: 'relative', width: '100%', aspectRatio: plan.width / plan.height, containerType: 'inline-size',
-    overflow: 'hidden', background: gradient, fontFamily: '"Segoe UI", Arial, sans-serif',
+    overflow: 'hidden', background: tree && style === 'whiteboard' ? '#fffefa' : gradient,
+    fontFamily: '"Segoe UI", Arial, sans-serif',
   }}>
     <div style={{position: 'absolute', inset: 0, ...entry.content}}>
     {photo && <>
@@ -104,24 +118,27 @@ export function Video({plan, frame, imageUrl = (id) => `/stills/${id}`}) {
         filter: 'saturate(.92) contrast(1.06)', background: blueMarble ? '#000' : undefined}} />
       <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg,#06091210 42%,#0609127c 77%,#060912eb)'}} />
     </>}
-    {(!photo || kinetic) && <div data-visual={kinetic ? 'typography' : scene.metric ? 'data' : sceneAction(scene)}
-      style={{position: 'absolute', inset: kinetic ? '12% 8% 20%' : vertical ? '9% 2% 31%' : '1% 5% 25%'}}>
+    {(!photo || kinetic) && <div data-visual={animatedText ? 'typography' : scene.metric ? 'data' : action}
+      style={{position: 'absolute', inset: animatedText ? '12% 8% 20%' : story
+        ? (vertical ? '10% 2% 24%' : '2% 4% 23%') : vertical ? '9% 2% 31%' : '1% 5% 25%'}}>
       <div style={{position: 'absolute', inset: 0, ...staging(scene.motion, progress)}}>
-        {kinetic
-          ? <KineticType caption={caption} scene={scene} frame={frame} vertical={vertical} />
+        {animatedText
+          ? <KineticType caption={caption} scene={scene} frame={frame} vertical={vertical} style={style} />
+          : tree ? <TreeAnimation beat={scene.beat} style={style} progress={progress} frame={localFrame} headline={scene.headline} />
+          : story ? <StoryAnimation beat={scene.beat} style={style} progress={progress} frame={localFrame} />
           : motionGraphics
             ? <MotionGraphics scene={scene} progress={progress} vertical={vertical} />
             : <SceneArt scene={scene} frame={localFrame} progress={progress} style={style} vertical={vertical} />}
       </div>
     </div>}
     </div>
-    {!kinetic && <Headline text={scene.headline} localFrame={localFrame} length={scene.end - scene.start} unit={unit} vertical={vertical} />}
+    {!kinetic && !tree && <Headline text={scene.headline} localFrame={localFrame} length={scene.end - scene.start} unit={unit} vertical={vertical} />}
     {entry.veilOpacity > 0 && <div style={{position: 'absolute', inset: 0, pointerEvents: 'none', background: entry.veil,
       opacity: entry.veilOpacity}} />}
     {incoming > 0 && <div style={{
       position: 'absolute', inset: 0, pointerEvents: 'none', background, opacity: incoming * .25,
       transform: `translateX(${100 * (1 - incoming)}%)`,
     }} />}
-    {!kinetic && <Captions caption={caption} frame={frame} look={plan.caption_look ?? 'clean'} vertical={vertical} unit={unit} />}
+    {!animatedText && <Captions caption={caption} frame={frame} look={plan.caption_look ?? 'clean'} vertical={vertical} unit={unit} />}
   </div>;
 }

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from .prompt_library import PRESETS, validate_preset
+from .story_beats import StoryBeat, story_beats
 
 FPS = 24
 MAX_SCRIPT_CHARS = 16_000
@@ -17,7 +18,7 @@ Prop = Literal[
     "default", "phone", "checklist", "clock", "stairs", "lightbulb", "chart",
     "brain", "book", "target", "plant", "battery", "reward", "cloud", "gear",
 ]
-Action = Literal["auto", "scroll", "climb", "connect", "compare", "organize", "countdown", "spotlight"]
+Action = Literal["auto", "scroll", "climb", "connect", "compare", "organize", "countdown", "spotlight", "story", "narration"]
 Style = Literal["stickman", "whiteboard", "motion_graphics", "kinetic_typography", "cinematic"]
 CaptionLook = Literal["clean", "karaoke", "pop", "boxed", "one_word", "off"]
 ImageId = Annotated[str, StringConstraints(pattern=r"^(?:blue-marble|[a-f0-9]{64})$")]
@@ -53,6 +54,8 @@ class SceneDirective(StrictModel):
     transition: Transition = "auto"
     headline: Headline = ""
     queries: list[Query] = Field(default_factory=list, max_length=4)
+    authored: bool = False
+    end_seconds: float | None = Field(default=None, gt=0, le=MAX_VIDEO_SECONDS)
 
 
 class VideoRequest(PresetRequest):
@@ -76,9 +79,26 @@ class VideoRequest(PresetRequest):
 
     @model_validator(mode="after")
     def check_directives(self):
-        if self.directives is not None and len(self.directives) != len(script_groups(self.script)):
+        if self.directives is not None and len(self.directives) != len(self.groups()):
             raise ValueError("Scene instructions no longer match the script. Apply the prompt script again.")
+        if self.directives and any(item.end_seconds is not None for item in self.directives):
+            ends = self.scene_ends()
+            if len(ends) != len(self.directives) or any(
+                end - start < len(words)
+                for words, start, end in zip(self.groups(), [0, *ends], ends)
+            ):
+                raise ValueError("Scene times must cover each scene in order with enough time for its words.")
         return self
+
+    @property
+    def authored(self) -> bool:
+        return bool(self.directives and all(item.authored for item in self.directives))
+
+    def groups(self) -> list[list[str]]:
+        return script_groups(self.script, authored=self.authored)
+
+    def scene_ends(self) -> list[int]:
+        return [round(item.end_seconds * FPS) for item in self.directives or () if item.end_seconds is not None]
 
     def hints(self) -> tuple[str, ...] | None:
         if not self.directives or not any(item.visual for item in self.directives):
@@ -103,6 +123,7 @@ class Visual(StrictModel):
     camera: Camera = "auto"
     transition: Transition = "auto"
     headline: Headline = ""
+    beat: StoryBeat | None = None
 
 
 class Metric(StrictModel):
@@ -163,10 +184,10 @@ class ReviewedStoryboard(StrictModel):
     def for_request(self, request: VideoRequest) -> tuple[Visual, ...]:
         if request.prompt_preset != self.prompt_preset:
             raise ValueError("The prompt preset changed. Update the storyboard and review it again.")
-        return self.for_script(request.script)
+        return self.for_script(request.script, authored=request.authored)
 
-    def for_script(self, script: str) -> tuple[Visual, ...]:
-        if [scene.narration for scene in self.scenes] != [" ".join(group) for group in script_groups(script)]:
+    def for_script(self, script: str, *, authored: bool = False) -> tuple[Visual, ...]:
+        if [scene.narration for scene in self.scenes] != [" ".join(group) for group in script_groups(script, authored=authored)]:
             raise ValueError("The reviewed scenes no longer match the script. Update the storyboard and review it again.")
         return tuple(scene.visual for scene in self.scenes)
 
@@ -185,7 +206,9 @@ def visual_for(text: str, index: int) -> tuple[Template, Motion]:
     return ("character_problem", "enter") if index == 0 else ("concept_diagram", "point")
 
 
-def script_groups(script: str) -> list[list[str]]:
+def script_groups(script: str, *, authored: bool = False) -> list[list[str]]:
+    if authored:
+        return [paragraph.split() for paragraph in re.split(r"\n[ \t]*\n+", script.strip()) if paragraph.strip()]
     sentences = re.split(r"(?<=[.!?।])\s+|\n+", script.strip())
     groups = []
     for sentence in sentences:
@@ -228,7 +251,7 @@ def fallback_visual(text: str, index: int) -> Visual:
     patterns = {
         "phone": r"phone|scroll\w*|texting",
         "checklist": r"tasks?|lists?|checklists?|plans?|documents?",
-        "clock": r"minutes?|seconds?|timer|hours?",
+        "clock": r"minutes?|seconds?|timer|clock|hours?",
         "stairs": r"steps?|climb\w*|stairs",
         "lightbulb": r"idea|learn\w*|realiz\w*",
         "chart": r"progress|increase\w*|growth",
@@ -309,6 +332,8 @@ def resolve_transition(visual: Visual, index: int) -> Transition:
 def resolve_action(visual: Visual) -> Action:
     if visual.action != "auto":
         return visual.action
+    if visual.prop == "default":
+        return "narration"
     if visual.template == "comparison":
         return "compare"
     if visual.template == "cause_effect" or visual.secondary != "default":
@@ -355,10 +380,13 @@ def make_storyboard(
     target_seconds: float | None = None,
     apply_directives: bool = True,
 ) -> Storyboard:
-    groups = script_groups(request.script)
+    groups = request.groups()
     word_count = sum(map(len, groups))
     estimated_seconds = max(2, word_count / 2.35)
-    duration = round((audio_seconds if audio_seconds is not None else target_seconds or estimated_seconds) * FPS)
+    scene_ends = request.scene_ends()
+    duration = scene_ends[-1] if scene_ends else round(
+        (audio_seconds if audio_seconds is not None else target_seconds or estimated_seconds) * FPS
+    )
     if audio_seconds is not None and duration < word_count:
         raise ValueError("The narration is too short to allocate caption timing for this script.")
     if visuals is not None and len(visuals) != len(groups):
@@ -383,21 +411,36 @@ def make_storyboard(
     words_read = 0
     end = 0
     timed_ends = iter(caption_ends or ())
+    narration_lines = [" ".join(words) for words in groups]
+    beats = story_beats(request.script, narration_lines, request.hints()) if apply_directives else [None] * len(groups)
     for index, words in enumerate(groups):
-        narration = " ".join(words)
+        narration = narration_lines[index]
         visual = visuals[index] if visuals is not None else preset_visual(narration, index, request.prompt_preset)
         if apply_directives and request.directives:
             visual = apply_directive(visual, request.directives[index])
+        if apply_directives and (beat := beats[index]):
+            directive = request.directives[index] if request.directives else None
+            visual = visual.model_copy(update={
+                "beat": beat, "action": "story", "prop": "default", "secondary": "default",
+                "headline": directive.headline if directive else "",
+            })
         if not visual.queries:
             visual = visual.model_copy(update={"queries": fallback_queries(narration)})
         visual = visual.model_copy(update={"camera": resolve_camera(visual, index), "transition": resolve_transition(visual, index)})
         start = end
+        scene_words_read = 0
         captions = []
         for chunk in caption_chunks(words):
             caption_start = end
             first_word = words_read
             words_read += len(chunk)
-            end = next(timed_ends) if caption_ends is not None else round(duration * words_read / word_count)
+            scene_words_read += len(chunk)
+            if caption_ends is not None:
+                end = next(timed_ends)
+            elif scene_ends:
+                end = start + round((scene_ends[index] - start) * scene_words_read / len(words))
+            else:
+                end = round(duration * words_read / word_count)
             candidates = word_starts[first_word:words_read] if word_starts is not None else ()
             aligned = [frame for frame in candidates if frame is not None and caption_start <= frame < end]
             precise = aligned if len(aligned) == len(chunk) and all(a < b for a, b in zip(aligned, aligned[1:])) else None

@@ -2,11 +2,7 @@
 
 ## First-time setup
 
-1. Open PowerShell in the project folder. For this checkout, run the following command.
-
-   ```powershell
-   Set-Location -LiteralPath 'C:\dhvani-cs\personal\ai-video-toollll\ai-video-tool'
-   ```
+1. Open PowerShell in the folder that contains `Start_Studio.cmd`.
 
 2. Check Python 3.12 and Node.js with npm. If you already have a studio virtual environment, you can also check Python with `.\.venv\Scripts\python.exe --version`.
 
@@ -56,7 +52,26 @@ Keep the launcher window open. It prints the local address and opens **Projects*
 .\Start_Studio.cmd -NoBrowser
 ```
 
-Create a project and add a video. In **Script**, choose **Exact script**, paste the words to narrate, select **Offline rules** under **Director**, and click **Update storyboard**. Use **Visuals**, **Captions** and **Audio** to adjust the result, then **Export MP4**. To draft narration from a **Creative brief** or use the default Local Ollama director, start its service in a separate terminal as described below.
+Create a project and add a video. In **Script**, choose **Exact script**, paste the words to narrate and click **Update storyboard**. **Auto · best available AI** uses configured cloud providers and local Ollama. Choose **Offline rules** for a storyboard without a model or **Auto · private** to use local models. Use **Visuals**, **Captions** and **Audio** to adjust the result, then **Export MP4**. [Provider setup](docs/PERSONAL_LAPTOP_SETUP.md)
+
+## Stop the studio
+
+Double-click **Stop_Studio.cmd** in the project folder. You can also run the command in a second PowerShell window.
+
+```powershell
+.\Stop_Studio.cmd
+```
+
+The studio stops accepting requests, finishes active work such as an MP4 export, and closes its server. If you started it from PowerShell, that window returns to its prompt. You can also press **Ctrl+C** in the startup window. To start again, run **Start_Studio.cmd**.
+
+If you choose a different port, pass the same **-Port** value to both commands. Run the second command from another terminal.
+
+```powershell
+.\Start_Studio.cmd -Port 8876
+.\Stop_Studio.cmd -Port 8876
+```
+
+If the stop command reports that it cannot find a Studio session and you started the studio before updating, press **Ctrl+C** in the original startup window and then start it again. For a different port, check the corresponding log, such as **.studio\server-8876.stderr.log**.
 
 ## Start local Ollama in a separate terminal
 
@@ -134,11 +149,13 @@ Get-Content -LiteralPath '.studio\server.stderr.log' -Tail 30
 Invoke-RestMethod 'http://127.0.0.1:8765/api/health'
 ```
 
-## Stop the services
+## Stop Ollama or LM Studio
 
-1. Let active exports finish. Use **Open render folder** on the video page to find the MP4, captions and technical report. Legacy exports remain under `.studio\jobs\`.
-2. Press **Ctrl+C** in the **studio** window and wait for the terminal prompt to return. If Windows asks whether to terminate the batch job, enter `Y`.
-3. Press **Ctrl+C** in the separate Ollama terminal when you want to stop the model service. To stop an LM Studio server started above, run `lms server stop`. [LM Studio stop command](https://lmstudio.ai/docs/cli/serve/server-stop)
+Ollama and LM Studio run separately from the Studio server. For `ollama serve`, press **Ctrl+C** in the Ollama terminal. If you started Ollama from the Windows tray, use **Quit Ollama** from its tray menu. Use the following command for LM Studio.
+
+```powershell
+lms server stop
+```
 
 ## Manage projects, videos and renders
 

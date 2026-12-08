@@ -15,7 +15,7 @@ export function StudioLayout({ identity, inputs, picture, sound, timeline, deliv
   const {project, video, videoName, setVideoName, endpoint, health, managing, leaving, uploading, saving, saveError,
     dirty, error, manageError} = identity;
   const {tab, setTab, source, setSource, brief, setBrief, inputMode, setInputMode, briefSeconds, setBriefSeconds,
-    script, setScript, sample, maxScript, director, setDirector, ai, chosenProvider, legacyDirector, wordCount, promptNote, applyPrompt} = inputs;
+    script, setScript, sample, director, setDirector, ai, chosenProvider, legacyDirector, wordCount, promptNote, applyPrompt} = inputs;
   const {style, changeStyle, aspect, setAspect, resolution, setResolution, promptPreset, applyPreset, clearPreset,
     captionLook, setCaptionLook, images, uploadingImage, findingStock, stockNote, documentary, setDocumentary,
     direction, setDirection, directionCards, generator, generating, generateNote, imagePrompt, setImagePrompt} = picture;
@@ -85,12 +85,13 @@ export function StudioLayout({ identity, inputs, picture, sound, timeline, deliv
               {script.trim() && <p className="muted note">Generating a new script replaces the current narration.</p>}
               {director === 'rules' && <p className="muted note">Select a working AI director to write from a brief.</p>}
             </> : <>
-              <div className="panel-title"><h2>Narration</h2><span className="muted">{wordCount} words</span></div>
-              <textarea aria-label="Script" value={script} maxLength={promptScript ? 40000 : maxScript}
-                placeholder="Paste the words you want spoken, or a prompt script with --- settings --- and ## Scene blocks."
+              <div className="panel-title"><h2>{promptScript ? 'Production prompt' : 'Narration'}</h2>
+                {!promptScript && <span className="muted">{wordCount} words</span>}</div>
+              <textarea aria-label="Script" value={script} maxLength={40000}
+                placeholder="Paste narration, or a full production prompt with scene headings, spoken lines, and visual and audio directions."
                 onChange={(event) => setScript(event.target.value)} spellCheck />
               {promptScript && <div className="actions"><button type="button" className="secondary" disabled={planning} onClick={applyPrompt}>
-                Apply prompt script</button><span className="muted note">Update storyboard applies it automatically.</span></div>}
+                Apply prompt script</button><span className="muted note">Update storyboard and Export MP4 apply it automatically.</span></div>}
               {promptNote && <p className="muted note" role="status">{promptNote}</p>}
               {!script && <div className="actions"><button type="button" className="secondary" onClick={() => setScript(sample)}>Use sample script</button></div>}
             </>}
@@ -189,6 +190,7 @@ export function StudioLayout({ identity, inputs, picture, sound, timeline, deliv
               </select></label>
               <label>Background music<select value={music} onChange={(event) => setMusic(event.target.value)}>
                 <option value="none">None</option><option value="calm">Calm</option><option value="upbeat">Upbeat</option><option value="wonder">Wonder</option>
+                <option value="piano">Gentle piano</option>
               </select></label>
             </div>
             <label className="sound-setting"><input type="checkbox" checked={soundEffects} onChange={(event) => setSoundEffects(event.target.checked)} />Scene sound effects</label>

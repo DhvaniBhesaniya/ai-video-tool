@@ -94,15 +94,13 @@ export function SceneArt({scene, frame, progress, style, vertical}) {
         <path d="M38 16h59m-59 11h42" fill="none" stroke={theme.accent} opacity=".65" strokeWidth="3" strokeLinecap="round" />
       </g>)}
     </>;
-  } else if (action === 'connect' || action === 'compare') {
-    const left = prop === 'default' ? (action === 'compare' ? 'cloud' : 'brain') : prop;
-    const right = second ?? (action === 'compare' ? 'target' : 'reward');
+  } else if ((action === 'connect' || action === 'compare') && prop !== 'default' && second) {
     const compare = action === 'compare';
     artwork = <>
       {compare ? <g stroke={theme.edge} strokeWidth="2.5" strokeDasharray="6 7"><path d={`M${x} ${y - 105}v210`} /></g>
         : <Arrow from={[x - span + 82, y]} to={[x + span - 82, y]} frame={stage} color={theme.warm} bend={-28} />}
-      <Node name={left} x={x - span} y={y} frame={stage} warm={compare} {...node} />
-      <Node name={right} x={x + span} y={y} frame={stage - 15} {...node} />
+      <Node name={prop} x={x - span} y={y} frame={stage} warm={compare} {...node} />
+      <Node name={second} x={x + span} y={y} frame={stage - 15} {...node} />
     </>;
   } else if (action === 'organize' || action === 'countdown') {
     artwork = <>

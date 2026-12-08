@@ -184,7 +184,9 @@
             "compare",
             "organize",
             "countdown",
-            "spotlight"
+            "spotlight",
+            "story",
+            "narration"
           ],
           "title": "Action",
           "type": "string"
@@ -230,6 +232,17 @@
           "maxLength": 60,
           "title": "Headline",
           "type": "string"
+        },
+        "beat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoryBeat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "title": "Id",
@@ -289,6 +302,84 @@
         "captions"
       ],
       "title": "Scene",
+      "type": "object"
+    },
+    "StoryBeat": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "payday",
+            "empty_wallet",
+            "introduce",
+            "bills",
+            "spending",
+            "save_first",
+            "budget_split",
+            "savings_growth",
+            "train",
+            "station",
+            "crossing",
+            "tree_forest",
+            "tree_stretch",
+            "tree_roots",
+            "tree_mentor",
+            "tree_rest",
+            "tree_growth",
+            "tree_reflection"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "currency": {
+          "default": "",
+          "enum": [
+            "",
+            "₹",
+            "$",
+            "£",
+            "€"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "amounts": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 1000000000,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "title": "Amounts",
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Items",
+          "type": "array"
+        },
+        "name": {
+          "default": "",
+          "maxLength": 24,
+          "title": "Name",
+          "type": "string"
+        },
+        "months": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Months",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "StoryBeat",
       "type": "object"
     }
   },

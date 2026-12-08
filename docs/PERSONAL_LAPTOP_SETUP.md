@@ -22,9 +22,7 @@ Leave all three on their free plans.
 
 ## Part 1. Get the code and keys onto the laptop
 
-1. **Bring the code.** The work from the tool-building laptop is not committed yet. Either:
-   - commit and push it on the tool-building laptop, then `git pull` here, or
-   - copy the `ai-video-tool` folder, leaving out `.venv`, `node_modules` and `.studio`.
+1. **Bring the code.** Open the `ai-video-tool` checkout after pulling the latest changes.
 2. **Bring the full prompt archive (optional).** `ai-prompt/` is not tracked by git. Copy it, or clone
    `https://github.com/yihui-dev/awesome-opus5-5-videos` into `ai-prompt/awesome-opus5-5-videos` at revision
    `92aee2f586ac0715cb3cbcb6384834f98a33383d`. Only needed to re-run prompt curation.
@@ -62,7 +60,7 @@ Leave all three on their free plans.
 The studio only calls three allowlisted models: `flux-1-schnell` (Apache-2.0, best quality per free unit, square output
 that is cropped and upscaled), `sdxl-lightning` and `sdxl-base` (CreativeML Open RAIL++-M, native wide sizes). Every
 generated image is cropped to the video's aspect ratio, upscaled to 2560 pixels with FFmpeg, and recorded in the manifest
-with model, licence, prompt and seed.
+with model, licence and prompt. Engines that accept a seed also record it there.
 
 ## Part 3. Local Stable Diffusion (offline, free, slow)
 
@@ -161,7 +159,7 @@ Run these in order. Each line says what should happen.
 | 8 | Switch Director to **Auto · private**, generate one scene | Uses the local engine; record time per image |
 | 9 | Export 16:9 at 1080p with Kokoro voice and calm music | MP4 plays; check with `ffprobe` that it has video + audio, 1920x1080, and the expected duration |
 | 10 | Export the same video at 9:16 | 1080x1920, captions inside the safe area, images not stretched |
-| 11 | Open the render's `manifest.json` | Each still lists provider, author or model, licence, `commercial_ok`, and (for generated) prompt and seed |
+| 11 | Open the render's `manifest.json` | Each still lists provider, author or model, licence and `commercial_ok`. Generated stills include the prompt and a seed where supported. |
 | 12 | Long names: project and video names of 40+ characters, then add stock and generated images | Works (Windows long-path fix) |
 | 13 | Stop the internet connection, use **Auto · private** with Ollama running | Storyboard is planned locally; no cloud call |
 | 14 | Use Cloudflare until the daily allowance runs out (or simulate with a wrong token) | Clear message ("free daily allowance is used up" / "rejected the token"); no charge on the Cloudflare billing page |
@@ -180,13 +178,15 @@ Run these in order. Each line says what should happen.
 
 | Item | Value |
 | --- | --- |
-| Cloudflare free allowance (from pricing page) | |
-| Cloudflare FLUX: seconds per image | |
+| Cloudflare free allowance (from pricing page) | [10,000 neurons per day](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
+| Cloudflare FLUX: seconds per image | 5.5 seconds for the railway-platform test, including FFmpeg preparation to 2560 × 1440 |
 | Cloudflare FLUX: images before the allowance ran out | |
 | sd.cpp AVX2, option A: seconds per image, peak RAM | |
 | sd.cpp Vulkan, option A: seconds per image, peak RAM | |
 | Option B/C/D times (if tried) | |
 | Best-looking engine and model for horror / history / explainer | |
-| 1080p export time for a 60 s video | |
+| 1080p export time for a 60 s video | About 2 minutes 9 seconds with Kokoro narration, karaoke captions and calm music |
 | 3-5 minute end-to-end time | |
 | Problems seen (with screenshots) | |
+
+The Windows setup check passed with 96 unit tests and the browser smoke test. Gemini Flash-Lite, Groq and Ollama each returned a valid sample storyboard. Unsplash and Smithsonian both returned stock results. FFprobe confirmed 7.125-second landscape and portrait exports with Kokoro audio, at 1920 × 1080 and 1080 × 1920 respectively. Both exports included SRT captions.

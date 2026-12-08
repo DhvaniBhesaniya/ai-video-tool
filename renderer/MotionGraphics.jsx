@@ -85,7 +85,7 @@ export function MotionGraphics({scene, progress, vertical}) {
   let content;
   if (scene.metric) {
     content = <Plot metric={scene.metric} x={x} y={y} width={layoutWidth} beat={beat} />;
-  } else if (action === 'connect' || action === 'compare') {
+  } else if (['connect', 'compare'].includes(action) && scene.prop !== 'default' && scene.secondary !== 'default') {
     content = <Relationship scene={scene} x={x} y={y} gap={vertical ? 126 : 172} beat={beat} />;
   } else if (action === 'climb') {
     content = <Sequence x={x} y={y} width={layoutWidth} beat={beat} />;

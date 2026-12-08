@@ -15,7 +15,7 @@ from .storyboard import FPS, caption_chunks, script_groups
 ROOT = Path(__file__).resolve().parent.parent
 NARRATION_CACHE = ROOT / ".studio" / "narration-cache"
 NARRATION_CACHE_LIMIT = 512 * 1024 ** 2
-Music = Literal["none", "calm", "upbeat", "wonder"]
+Music = Literal["none", "calm", "upbeat", "wonder", "piano"]
 Voice = Literal["none", "windows", "kokoro", "kokoro_michael", "kokoro_emma"]
 MUSIC_REVISION = "1a37083c1955e1df845a9c02736b7c1ebf3c28c3"
 KOKORO_RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/tag"
@@ -32,7 +32,7 @@ def sha256(path: Path) -> str:
 
 
 def music_track(name: Music) -> Path | None:
-    return None if name == "none" else ROOT / "assets" / "music" / f"{name}.mp3"
+    return None if name in {"none", "piano"} else ROOT / "assets" / "music" / f"{name}.mp3"
 
 
 def kokoro_files() -> tuple[Path, Path]:
@@ -163,8 +163,8 @@ def kokoro_narration(groups: list[list[str]], voice: Voice, output_path: Path, p
     }, aligned, word_starts
 
 
-def synthesize(script: str, voice: Voice, directory: Path, execute, progress=None):
-    script_lines = script_groups(script)
+def synthesize(script: str, voice: Voice, directory: Path, execute, progress=None, *, authored: bool = False):
+    script_lines = script_groups(script, authored=authored)
     output_path = directory / "narration.wav"
     if voice in KOKORO_VOICES:
         ends, provenance, aligned, word_starts = kokoro_narration(script_lines, voice, output_path, progress)
@@ -199,10 +199,12 @@ def synthesize(script: str, voice: Voice, directory: Path, execute, progress=Non
     return output_path, cue_ends, provenance, False, word_starts
 
 
-def cached_narration(script: str, voice: Voice, directory: Path, execute, progress=None):
+def cached_narration(script: str, voice: Voice, directory: Path, execute, progress=None, *, authored: bool = False):
     if voice not in KOKORO_VOICES:
-        return synthesize(script, voice, directory, execute)
+        return synthesize(script, voice, directory, execute, authored=authored)
     signature = hashlib.sha256(script.encode() + b"\0" + voice.encode())
+    if authored:
+        signature.update(b"\0authored-scenes")
     for path in (*kokoro_files(), Path(__file__), Path(__file__).with_name("storyboard.py")):
         stat = path.stat()
         signature.update(f"\0{path}:{stat.st_size}:{stat.st_mtime_ns}".encode())
@@ -217,7 +219,7 @@ def cached_narration(script: str, voice: Voice, directory: Path, execute, progre
     except (OSError, ValueError, KeyError):
         pass
 
-    output, ends, provenance, aligned, word_starts = synthesize(script, voice, directory, execute, progress)
+    output, ends, provenance, aligned, word_starts = synthesize(script, voice, directory, execute, progress, authored=authored)
     try:
         record = directory / "narration-cache.json"
         record.write_text(json.dumps({"ends": ends, "provenance": provenance, "aligned": aligned, "word_starts": word_starts}), encoding="utf-8")

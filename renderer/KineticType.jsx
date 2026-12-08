@@ -20,13 +20,16 @@ function emphasisIndex(words) {
   }, -1);
 }
 
-export function KineticType({caption, scene, frame, vertical}) {
+export function KineticType({caption, scene, frame, vertical, style}) {
   const words = caption.text.split(/\s+/);
   const focus = emphasisIndex(words);
   const beat = 24 * clamp((frame - caption.start) / Math.max(1, caption.end - caption.start - 1));
-  const [ink, accent] = colors[scene.template] ?? colors.concept_diagram;
+  const [ink, accent] = style === 'whiteboard' ? ['#1c303a', '#176e69']
+    : (colors[scene.template] ?? colors.concept_diagram);
   const longest = Math.max(...words.map((word) => word.length));
-  const size = Math.min(vertical ? 17 : 12.5, (vertical ? 143 : 154) / Math.sqrt(caption.text.length), 115 / longest);
+  // Keep a full caption within the stage even when several words wrap to their own lines.
+  const lineBudget = (vertical ? 104 : 30) / Math.max(2, words.length);
+  const size = Math.min(vertical ? 17 : 12.5, lineBudget, (vertical ? 143 : 154) / Math.sqrt(caption.text.length), 104 / longest);
   const travel = vertical ? 2 : 1.2;
   const lift = scene.motion === 'highlight' || scene.motion === 'point';
   const slide = scene.motion === 'enter' || scene.motion === 'reveal';

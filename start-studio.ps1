@@ -14,7 +14,7 @@ try {
     # The usual startup path has no listener yet.
 }
 if ($existing.status -eq 'ok' -and $null -ne $existing.export_ready) {
-    if ($SetupOnly) { throw "Stop the studio running at $address before rebuilding it." }
+    if ($SetupOnly) { throw "Stop the studio running at $address with Stop_Studio.cmd -Port $Port before rebuilding it." }
     Write-Host "Local AI Video Studio is already running at $address."
     if (-not $NoBrowser) { Start-Process $address }
     return
@@ -88,6 +88,8 @@ $serverArguments = @('-m', 'studio.server', '--port', $Port)
 if ($NoBrowser) { $serverArguments += '--no-browser' }
 & $python @serverArguments
 if ($LASTEXITCODE -ne 0) {
-    Get-Content -LiteralPath (Join-Path $runtime 'server.stderr.log') -Tail 12 -ErrorAction SilentlyContinue
-    throw "The studio server on port $Port exited with code $LASTEXITCODE. Check .studio/server.stderr.log."
+    $exitCode = $LASTEXITCODE
+    $serverLog = if ($Port -eq 8765) { 'server.stderr.log' } else { "server-$Port.stderr.log" }
+    Get-Content -LiteralPath (Join-Path $runtime $serverLog) -Tail 12 -ErrorAction SilentlyContinue
+    throw "The studio server on port $Port exited with code $exitCode. Check .studio/$serverLog."
 }

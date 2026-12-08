@@ -19,10 +19,10 @@ from studio import app as studio_app
 from studio import director, prompt_library
 from studio.ai_providers import FAST_MODEL, QUALITY_MODEL, ProviderError, ProviderStore
 from studio.audio import voice_options
-from studio.frames import chromium_path
+from studio.frames import ORIGIN, chromium_path, serve_bundle
 from studio.projects import Workspace
 from studio.render import update_job, write_json
-from studio.storyboard import make_storyboard
+from studio.storyboard import VideoRequest, make_storyboard
 from test_ai_providers import fixture_protection, simulated_chat
 from test_prompt_library import SOURCE_TEXT, reference_fixture
 
@@ -36,6 +36,25 @@ def tiny_wav():
 
 
 class WorkspaceBrowserTest(unittest.TestCase):
+    def test_animated_narration_fits_both_formats(self):
+        script = "But Bob deserves a little happiness, right?"
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chromium_path())
+            for aspect, style in (("16:9", "stickman"), ("9:16", "whiteboard")):
+                with self.subTest(aspect=aspect):
+                    plan = make_storyboard(VideoRequest(script=script, aspect=aspect, style=style, resolution="1080p"))
+                    page = browser.new_page(viewport={"width": plan.width, "height": plan.height})
+                    page.route("**/*", lambda route: serve_bundle(route, {}))
+                    page.goto(f"{ORIGIN}/render.html")
+                    page.wait_for_function("typeof window.drawFrame === 'function'")
+                    safe = page.evaluate("""plan => {
+                      window.setStoryboard(plan);
+                      return Array.from({length: plan.duration_in_frames}, (_, frame) => window.drawFrame(frame)).every(Boolean);
+                    }""", plan.model_dump(mode="json"))
+                    self.assertTrue(safe, "Animated words should stay within the export's safe area.")
+                    page.close()
+            browser.close()
+
     def test_workspace_and_editor(self):
         self.assertTrue((studio_app.dist / "index.html").is_file(), "Build the frontend with npm run build first.")
         with TemporaryDirectory() as temporary, socket.socket() as listener:
@@ -124,7 +143,8 @@ class WorkspaceBrowserTest(unittest.TestCase):
             page.get_by_role("button", name="Save video name").click()
             expect(page.get_by_role("heading", name="The Night Train")).to_be_visible()
             page.get_by_text("Edit video", exact=True).click()
-            expect(page.get_by_label("Director", exact=True)).to_have_value("local-ollama")
+            expect(page.get_by_label("Director", exact=True)).to_have_value("auto")
+            page.get_by_label("Director", exact=True).select_option("local-ollama")
             page.get_by_role("button", name="Use sample script").click()
             expect(page.get_by_role("textbox", name="Script")).not_to_be_empty()
             page.get_by_role("button", name="Creative brief", exact=True).click()
@@ -152,7 +172,7 @@ class WorkspaceBrowserTest(unittest.TestCase):
             page.get_by_label("Director", exact=True).select_option("local-ollama")
             page.get_by_role("button", name="Update storyboard").click()
             expect(page.get_by_text(f"Directed by Local Ollama · {QUALITY_MODEL}", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Play", exact=True).click()
+            page.get_by_role("button", name="Play silently", exact=True).click()
             expect(page.get_by_role("button", name="Pause", exact=True)).to_be_visible()
             page.get_by_role("button", name="Pause", exact=True).click()
             page.get_by_role("tab", name="Visuals").click()

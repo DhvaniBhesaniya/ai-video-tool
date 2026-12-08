@@ -4,7 +4,7 @@ Turn a script or creative brief into a video with scene planning, English narrat
 
 1. Run `Start_Studio.cmd`, create a project and add a video. In **Script**, choose **Exact script** for the words the narrator should say. Choose **Creative brief** to describe the video, then click **Generate script** to get narration you can edit. [Windows setup and startup](START_STOP_SERVER.md#first-time-setup)
 2. Click **Update storyboard**. Open **Visuals** to choose a style, aspect ratio, resolution and per-scene details. Use **Captions** and **Audio** to set the caption look, narrator and mix while keeping the preview visible.
-3. Click **Export MP4**. Play the finished video from the preview or open **Exports** to find the saved MP4, SRT captions, storyboard, quality report and asset manifest.
+3. Choose **Play with audio** to preview the timed animation with narration, music and scene effects. Click **Export MP4**, then play the finished video from the preview or find it with the SRT captions, storyboard, quality report and asset manifest in **Exports**.
 
 Use **Edit project**, **Edit video** and **Edit render** to rename or delete items. Deleting a project, video or render moves its studio files to Trash after confirmation. [Studio Trash and recovery](START_STOP_SERVER.md#manage-projects-videos-and-renders)
 
@@ -12,7 +12,7 @@ Use **Edit project**, **Edit video** and **Edit render** to rename or delete ite
 
 Open **Visuals → Prompt library** in a video editor. Filter **Studio presets**, choose a preset, and click **Update storyboard**. The preset sets the visual style and guides scene choices. It stays with the video draft and its exports. **Clear preset** leaves the current script and style available for further editing.
 
-**Source prompts** searches and filters all 703 entries from `prompt-library/videos.json`, which is part of the project. Each entry shows its creator and whether it contains the full prompt or a description. The app reads the text from disk and displays it offline. [Source audit and reuse](docs/LOCKED_UPSTREAMS.md#prompt-library-source)
+**Source prompts** searches and filters the entries bundled in `prompt-library/videos.json`. Each entry shows its creator and whether it contains the full prompt or a description. The app reads the text from disk and displays it offline. [Source audit and reuse](docs/LOCKED_UPSTREAMS.md#prompt-library-source)
 
 The original Markdown prompt files are also backed up in `prompt-library/prompts/` for offline reading.
 
@@ -22,9 +22,9 @@ After **Update storyboard**, use the scene picker to change a layout, animation,
 
 Export uses the reviewed storyboard. Later exports reuse identical scene clips and matching Kokoro narration from local caches. AI generates the narration draft and scene plan. The visuals are built from the studio’s registered layouts, graphics and still images.
 
-The script box accepts up to 16,000 characters. For one- to five-minute videos, paste the full script and open **Audio**. Enter a target from 60 to 300 seconds or leave the field blank for the natural narration length. A target should be close to the natural read time so speech keeps a reasonable pace. The same tab adjusts narration, music and effect levels and trims the start and end of an uploaded recording.
+The script box accepts production prompts up to 40,000 characters and narration up to 16,000 characters. For a one- to five-minute untimed script, open **Audio** and enter a target from 60 to 300 seconds. Leave the field blank for the natural narration length. The same tab adjusts narration, music and effect levels and trims the start and end of an uploaded recording. [Production prompts and scene timing](docs/PROMPT_SCRIPT.md)
 
-Start Ollama yourself in a separate terminal. Open **AI settings** to enter the local server URL, choose the model and click **Test Connection**. Local Ollama is the default and **Offline rules** handles unavailable connections. You can add and enable other local or hosted OpenAI-compatible profiles in the same settings. The director chooses actions and props from the registered scene library and preserves the source narration in order. [Windows setup and personal-laptop checks](START_STOP_SERVER.md)
+The default director, **Auto · best available AI**, can use Gemini, Groq and local Ollama. Choose **Auto · private** for local planning, or **Offline rules** for planning without a model. Open **AI settings** to test Ollama or add other local or hosted OpenAI-compatible profiles. The director chooses actions and props from the registered scene library and preserves the source narration in order. [Windows setup](START_STOP_SERVER.md) · [Provider setup](docs/PERSONAL_LAPTOP_SETUP.md)
 
 For a Motion Graphics comparison, use a phrase such as “Completion went from 20% to 65%.” The renderer pulls both values from the script. Kinetic Typography animates each caption as the main on-screen text and still exports the SRT file.
 

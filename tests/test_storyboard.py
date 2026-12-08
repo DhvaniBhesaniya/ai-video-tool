@@ -3,11 +3,45 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from studio.director import FAST_MODEL, QUALITY_MODEL, create_storyboard, model_for
-from studio.storyboard import VideoRequest, Visual, comparison_metric, make_storyboard
+from studio.director import FAST_MODEL, QUALITY_MODEL, create_storyboard, model_for, plan_batches
+from studio.storyboard import ReviewedScene, ReviewedStoryboard, VideoRequest, Visual, comparison_metric, make_storyboard
 
 
 class StoryboardTests(unittest.TestCase):
+    def test_finance_story_grounds_visuals_and_reuses_them_at_export(self):
+        script = (
+            "Bob earns thirty thousand rupees a month. Then comes rent, electricity, groceries and transport. "
+            "Just like that, twenty thousand disappears. Pay yourself first. "
+            "Save three thousand on payday, spend twenty thousand on necessities, and enjoy the remaining seven thousand. "
+            "Do that for twelve months, and Bob has thirty-six thousand saved."
+        )
+        request = VideoRequest(script=script, style="stickman")
+        unrelated = Visual(template="comparison", motion="highlight", prop="cloud", secondary="target")
+        plan = make_storyboard(request, visuals=[unrelated] * 6)
+        self.assertEqual([scene.beat.kind for scene in plan.scenes], [
+            "payday", "bills", "bills", "save_first", "budget_split", "savings_growth",
+        ])
+        self.assertEqual(plan.scenes[1].beat.items, ["Rent", "Electricity", "Groceries", "Transport"])
+        self.assertEqual(plan.scenes[2].beat.amounts, [20000])
+        self.assertEqual(plan.scenes[4].beat.amounts, [3000, 20000, 7000])
+        self.assertEqual((plan.scenes[5].beat.months, plan.scenes[5].beat.amounts), (12, [36000]))
+        self.assertTrue(all(scene.action == "story" and scene.prop == "default" for scene in plan.scenes))
+        reviewed = ReviewedStoryboard(scenes=[
+            ReviewedScene(narration=scene.narration, visual=Visual.model_validate(scene.model_dump(include=set(Visual.model_fields))))
+            for scene in plan.scenes
+        ])
+        export = create_storyboard(request, reviewed=reviewed, audio_seconds=35)
+        self.assertEqual([scene.beat for scene in export.scenes], [scene.beat for scene in plan.scenes])
+        self.assertEqual(" ".join(scene.narration for scene in export.scenes), script)
+
+    def test_train_visuals_and_grounding_when_art_is_unavailable(self):
+        script = "An empty platform. In the valley, a small train rounds a bend. The train crosses a bridge."
+        plan = make_storyboard(VideoRequest(script=script, style="cinematic"))
+        self.assertEqual([scene.beat.kind for scene in plan.scenes], ["station", "train", "crossing"])
+        unrelated = Visual(template="comparison", motion="highlight", prop="cloud", secondary="target")
+        visual, = plan_batches("A coral colony builds a reef.", lambda *_: [unrelated])
+        self.assertEqual((visual.action, visual.prop, visual.secondary), ("narration", "default", "default"))
+
     def test_keeps_source_and_covers_every_frame(self):
         text = "  Why begin?\n\nTry writing one small line first, then check how easy it feels.  "
         request = VideoRequest(script=text, aspect="9:16")

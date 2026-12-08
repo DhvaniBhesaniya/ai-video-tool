@@ -21,13 +21,17 @@ function directorFields(director) {
 const requestPlan = (script, aspect, resolution, style, director, preset, captionLook, extra = {}) => api('/api/storyboard',
   jsonRequest('POST', {script, aspect, resolution, style, prompt_preset: preset, caption_look: captionLook, ...directorFields(director),
     ...(extra.directives ? {directives: extra.directives} : {}), ...(extra.direction ? {direction: extra.direction} : {})}));
-const maxScript = 16000;
 
-function PreviewPlayer({plan, ref, imageUrl}) {
+function PreviewPlayer({plan, ref, imageUrl, prepareAudio, canPlayAudio, showError}) {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [audioPlan, setAudioPlan] = useState(null);
+  const media = useRef(null);
+  const mounted = useRef(false);
   const position = useRef(0);
-  const last = plan.duration_in_frames - 1;
+  const visiblePlan = audioPlan ?? plan;
+  const last = visiblePlan.duration_in_frames - 1;
 
   function seek(next) {
     position.current = next;
@@ -35,30 +39,87 @@ function PreviewPlayer({plan, ref, imageUrl}) {
   }
 
   useImperativeHandle(ref, () => ({
-    seekTo(next) {
+    seekTo(next, sceneId) {
+      if (media.current) media.current.pause();
       setPlaying(false);
-      seek(next);
+      const destination = audioPlan?.scenes.find((scene) => scene.id === sceneId)?.start ?? next;
+      if (media.current && audioPlan) media.current.currentTime = destination / audioPlan.fps;
+      seek(destination);
     },
-  }), []);
+  }), [audioPlan]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (media.current) {
+        media.current.pause();
+        media.current.removeAttribute('src');
+      }
+    };
+  }, []);
   useEffect(() => {
     if (!playing) return;
     const beginning = performance.now();
     const initial = position.current === last ? 0 : position.current;
     const timer = setInterval(() => {
-      const next = Math.min(last, initial + Math.floor((performance.now() - beginning) * plan.fps / 1000));
+      const clock = audioPlan ? media.current.currentTime : (performance.now() - beginning) / 1000;
+      const next = Math.min(last, (audioPlan ? 0 : initial) + Math.floor(clock * visiblePlan.fps));
       seek(next);
-      if (next === last) setPlaying(false);
-    }, 1000 / plan.fps);
+      if (audioPlan ? media.current.ended : next === last) setPlaying(false);
+    }, 1000 / visiblePlan.fps);
     return () => clearInterval(timer);
-  }, [playing, last, plan.fps]);
+  }, [playing, last, visiblePlan.fps, audioPlan]);
+
+  async function playAudio() {
+    setPlaying(false);
+    setPreparing(true);
+    try {
+      if (!media.current) {
+        const result = await prepareAudio();
+        if (!mounted.current) return;
+        media.current = new Audio('data:audio/mpeg;base64,' + result.audio);
+        setAudioPlan(result.plan);
+      }
+      if (media.current.ended) media.current.currentTime = 0;
+      await media.current.play();
+      if (mounted.current) setPlaying(true);
+    } catch (error) {
+      if (mounted.current) showError(error.message);
+    } finally {
+      if (mounted.current) setPreparing(false);
+    }
+  }
+
+  function toggleAnimation() {
+    if (playing) {
+      media.current?.pause();
+      setPlaying(false);
+    } else if (audioPlan) {
+      playAudio();
+    } else {
+      setPlaying(true);
+    }
+  }
 
   return <div className="player">
-    <div className="stage-frame"><Video plan={plan} frame={frame} imageUrl={imageUrl} /></div>
+    <div className="stage-frame"><Video plan={visiblePlan} frame={Math.min(frame, last)} imageUrl={imageUrl} /></div>
     <div className="transport">
-      <button type="button" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
-      <input type="range" aria-label="Preview position" min="0" max={last} value={frame}
-        onChange={(event) => {setPlaying(false); seek(Number(event.target.value));}} />
-      <span>{(frame / plan.fps).toFixed(1)} s</span>
+      <button type="button" disabled={preparing} onClick={toggleAnimation}>
+        {playing ? 'Pause' : audioPlan ? 'Resume audio' : canPlayAudio ? 'Play silently' : 'Play'}
+      </button>
+      {canPlayAudio && !audioPlan && <button type="button" disabled={preparing} onClick={playAudio}>
+        {preparing ? 'Preparing audio…' : 'Play with audio'}</button>}
+      <input type="range" aria-label="Preview position" min="0" max={last} value={Math.min(frame, last)}
+        onChange={(event) => {
+          setPlaying(false);
+          const next = Number(event.target.value);
+          if (media.current) {
+            media.current.pause();
+            media.current.currentTime = next / visiblePlan.fps;
+          }
+          seek(next);
+        }} />
+      <span>{(frame / visiblePlan.fps).toFixed(1)} s</span>
     </div>
   </div>;
 }
@@ -134,7 +195,10 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       if (saved.voice == null) {
         setVoice(status.voices.kokoro ? 'kokoro' : status.voices.windows ? 'windows' : 'none');
       }
-      if (!saved.plan && saved.script.trim()) return requestPlan(saved.script, aspect, resolution, style, 'rules', promptPreset, captionLook);
+      if (!saved.plan && saved.script.trim() && !looksLikePromptScript(saved.script)) {
+        return requestPlan(saved.script, aspect, resolution, style, 'rules', promptPreset, captionLook,
+          {directives: saved.directiveScript === saved.script ? saved.directives : null, direction: saved.direction});
+      }
     }).then((nextPlan) => {
       if (nextPlan) {
         setPlan({...nextPlan, previewDirector: 'rules'});
@@ -281,11 +345,18 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
   async function applyPromptScript() {
     const result = await api('/api/prompt-script', jsonRequest('POST', {text: script}));
     if (!result.script.trim()) throw new Error('The prompt script has no NARRATION to speak.');
+    if (!result.is_prompt_script) throw new Error('Include scene headings and the lines to narrate in your production prompt.');
     const settings = result.settings;
+    const requestedVoice = settings.voice && (settings.voice === 'none' || health?.voices?.[settings.voice]) ? settings.voice : voice;
+    const fittedLength = !result.directives?.some((item) => item.end_seconds != null)
+      && settings.length_seconds >= 60 && settings.length_seconds <= 300 ? settings.length_seconds : null;
     const applied = {
       script: result.script, style: settings.style ?? style, aspect: settings.aspect ?? aspect,
       resolution: settings.resolution ?? resolution, captionLook: settings.caption_look ?? captionLook,
       directives: result.directives, direction: settings.direction_value ?? direction,
+      promptPreset: settings.style && settings.style !== style ? null : promptPreset,
+      voice: requestedVoice, music: settings.music ?? music, soundEffects: settings.sound_effects ?? soundEffects,
+      audioEdit: {...audioEdit, target_seconds: fittedLength},
     };
     setScript(applied.script);
     if (settings.style && settings.style !== style) {
@@ -295,8 +366,10 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     setAspect(applied.aspect);
     setResolution(applied.resolution);
     setCaptionLook(applied.captionLook);
-    if (settings.voice && (settings.voice === 'none' || health?.voices?.[settings.voice])) setVoice(settings.voice);
-    if (settings.music) setMusic(settings.music);
+    setVoice(applied.voice);
+    setMusic(applied.music);
+    setSoundEffects(applied.soundEffects);
+    setAudioEdit(applied.audioEdit);
     setDirectives(result.directives);
     setDirectiveScript(result.directives ? applied.script : null);
     setDirection(applied.direction ?? '');
@@ -396,7 +469,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     const scene = plan.scenes.find((item) => item.id === id);
     if (scene) {
       setSelected(id);
-      player.current?.seekTo(scene.start);
+      player.current?.seekTo(scene.start, scene.id);
     }
   }
 
@@ -434,30 +507,37 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     setSubmitting(true);
     setError('');
     try {
-      await save();
+      let config = {script, aspect, resolution, style, captionLook, promptPreset, voice, music, soundEffects, audioEdit,
+        directives: script === directiveScript ? directives : null, direction};
+      let reviewed = plan && !draftChanged ? reviewOf(plan) : null;
+      if (looksLikePromptScript(script)) {
+        config = await applyPromptScript();
+        const nextPlan = await requestPlan(config.script, config.aspect, config.resolution, config.style, director,
+          config.promptPreset, config.captionLook, config);
+        setPlan({...nextPlan, previewDirector: director});
+        setSelected(nextPlan.scenes[0]?.id);
+        reviewed = reviewOf(nextPlan);
+      } else {
+        await save();
+      }
       const body = new FormData();
       body.append('project_id', project.id);
       body.append('video_id', video.id);
-      body.append('script', script);
-      body.append('aspect', aspect);
-      body.append('resolution', resolution);
-      body.append('style', style);
-      body.append('caption_look', captionLook);
-      if (promptPreset) body.append('prompt_preset', promptPreset);
+      body.append('script', config.script);
+      body.append('aspect', config.aspect);
+      body.append('resolution', config.resolution);
+      body.append('style', config.style);
+      body.append('caption_look', config.captionLook);
+      if (config.promptPreset) body.append('prompt_preset', config.promptPreset);
+      if (config.directives) body.append('directives', JSON.stringify(config.directives));
+      if (config.direction) body.append('direction', config.direction);
       for (const [name, value] of Object.entries(directorFields(director))) body.append(name, value);
-      body.append('voice', voice);
-      body.append('music', music);
-      body.append('sound_effects', String(soundEffects));
-      const mix = audio ? audioEdit : {...audioEdit, trim_start: 0, trim_end: null};
+      body.append('voice', config.voice);
+      body.append('music', config.music);
+      body.append('sound_effects', String(config.soundEffects));
+      const mix = audio ? config.audioEdit : {...config.audioEdit, trim_start: 0, trim_end: null};
       body.append('audio_edit', JSON.stringify(mix));
-      if (plan && !draftChanged) {
-        body.append('reviewed_storyboard', JSON.stringify({
-          planner: plan.planner, director_model: plan.director_model,
-          director_provider: plan.director_provider, planner_note: plan.planner_note,
-          prompt_preset: plan.prompt_preset,
-          scenes: plan.scenes.map((scene) => ({narration: scene.narration, visual: sceneVisual(scene), image_id: scene.image_id ?? null})),
-        }));
-      }
+      if (reviewed) body.append('reviewed_storyboard', JSON.stringify(reviewed));
       if (audio) body.append('recording_id', audio.id);
       const nextJob = await api('/api/jobs', {method: 'POST', body});
       setRenders((items) => [nextJob, ...items]);
@@ -471,6 +551,24 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       setSubmitting(false);
     }
   }
+
+  function reviewOf(storyboard) {
+    return {
+      planner: storyboard.planner, director_model: storyboard.director_model,
+      director_provider: storyboard.director_provider, planner_note: storyboard.planner_note,
+      prompt_preset: storyboard.prompt_preset,
+      scenes: storyboard.scenes.map((scene) => ({
+        narration: scene.narration, visual: sceneVisual(scene), image_id: scene.image_id ?? null,
+      })),
+    };
+  }
+
+  const prepareAudio = () => api(endpoint + '/audio-preview', jsonRequest('POST', {
+    video: {script, aspect, resolution, style, caption_look: captionLook, prompt_preset: promptPreset,
+      directives: script === directiveScript ? directives : null, direction: direction || null},
+    reviewed: reviewOf(plan), voice, music, sound_effects: soundEffects, recording_id: audio?.id ?? null,
+    edit: audio ? audioEdit : {...audioEdit, trim_start: 0, trim_end: null},
+  }));
 
   const displayedJob = job?.id === renderId ? job : null;
   const renderName = displayedJob?.name ?? `Render ${renders.length - renders.findIndex(({id}) => id === renderId)}`;
@@ -494,7 +592,7 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
     identity={{project, video, videoName, setVideoName, endpoint, health, managing, leaving, uploading, saving, saveError,
       dirty, error, manageError}}
     inputs={{tab, setTab, source, setSource, brief, setBrief, inputMode, setInputMode, briefSeconds, setBriefSeconds,
-      script, setScript, sample, maxScript, director, setDirector, ai, chosenProvider, legacyDirector, wordCount, promptNote,
+      script, setScript, sample, director, setDirector, ai, chosenProvider, legacyDirector, wordCount, promptNote,
       applyPrompt: () => applyPromptScript().catch((failure) => setError(failure.message))}}
     picture={{style, changeStyle: (value) => {setStyle(value); setPromptPreset(null);}, aspect, setAspect, resolution,
       setResolution, promptPreset, applyPreset: (preset) => {setStyle(preset.style); setPromptPreset(preset.id);},
@@ -507,8 +605,9 @@ function Studio({project, video, revision, saved, initialRender, ai}) {
       generateMissing: () => generateFor(plan.scenes.filter((scene) => !scene.image_id), sceneSubject),
       generateSelected: () => generateFor(plan.scenes.filter((scene) => scene.id === selected), () => imagePrompt),
       attachRecording, uploadRecording, selectScene, updateScene, regenerate, renameRender, deleteRender, showError: setError}}
-    previewPlayer={viewPlan && <PreviewPlayer key={JSON.stringify([plan.script, plan.style, plan.director_model])}
-      ref={player} plan={viewPlan} imageUrl={(id) => `${endpoint}/images/${id}`} />}
+    previewPlayer={viewPlan && <PreviewPlayer key={JSON.stringify([plan, aspect, resolution, captionLook, audio, voice, music, soundEffects, audioEdit])}
+      ref={player} plan={viewPlan} imageUrl={(id) => `${endpoint}/images/${id}`}
+      prepareAudio={prepareAudio} canPlayAudio={!draftChanged && !busy && !looksLikePromptScript(script)} showError={setError} />}
   />;
 }
 
